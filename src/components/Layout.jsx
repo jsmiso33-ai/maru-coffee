@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
-import { House, CalendarDays, NotebookPen, BookOpen, LogOut, Users, Eye, WifiOff, Download, Coffee, Images } from 'lucide-react';
+import { House, CalendarDays, NotebookPen, BookOpen, LogOut, Users, Eye, WifiOff, Download, Coffee, Images, Gavel } from 'lucide-react';
 import { useInstall, useOnline } from '../lib/pwa.js';
 import InstallPrompt, { IosSteps } from './InstallPrompt.jsx';
 import { useAuth } from '../lib/auth.jsx';
@@ -97,6 +97,9 @@ function AccountMenu() {
           <p className="truncate px-3 pb-2 pt-1.5 text-xs text-muted">{user.email}</p>
           <Link role="menuitem" to="/me" className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm hover:bg-sunken">
             <Coffee size={16} /> 내 커피 취향
+          </Link>
+          <Link role="menuitem" to="/auction" className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm hover:bg-sunken">
+            <Gavel size={16} /> 원두 경매
           </Link>
           {isAdmin && (
             <Link role="menuitem" to="/members" className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm hover:bg-sunken">

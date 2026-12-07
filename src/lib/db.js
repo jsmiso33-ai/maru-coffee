@@ -21,7 +21,7 @@ function unwrap({ data, error }) {
   return data;
 }
 
-function friendlyError(error) {
+export function friendlyError(error) {
   const msg = error?.message ?? String(error);
   if (/row-level security|violates row-level/i.test(msg)) return '권한이 없어요. 로그인 상태를 확인해 주세요.';
   if (/JWT|session/i.test(msg)) return '로그인이 만료됐어요. 다시 로그인해 주세요.';
