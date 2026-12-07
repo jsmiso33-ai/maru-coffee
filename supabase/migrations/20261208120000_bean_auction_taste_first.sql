@@ -1,6 +1,7 @@
 -- 원두 경매 v2 — 맛 먼저: 블라인드 시음·채점 → 맛으로 경매 → 원두 정체·실제가 공개
--- 20261207230000_bean_auction.sql(정보 카드 먼저 방식)을 대체한다. 그 표·함수를 지우고 새로 만든다.
--- 경매 기록이 하나라도 있으면 아무것도 지우지 않고 멈춘다. Supabase SQL Editor에 전체를 붙여넣고 Run.
+-- 20261207230000_bean_auction.sql(정보 카드 먼저 방식)을 대체한다.
+-- 이미 만든 경매·조는 그대로 두고(단계·설정 열만 새 방식으로), 나머지 표·함수는 지우고 새로 만든다.
+-- 로트·참가자·입찰·채점·예측이 하나라도 있으면 아무것도 지우지 않고 멈춘다. Supabase SQL Editor에 전체를 붙여넣고 Run.
 -- (002_activities.sql 의 touch_updated_at(), schema.sql 의 is_admin()을 쓴다)
 --
 -- 흐름(phase): setup 준비 → tasting 블라인드 시음·채점·감정 예측 → auction 컵 코드로 경매 → reveal 공개
@@ -12,19 +13,24 @@
 --   · 감정 예측(auction_predictions): 같은 조와 운영진만, 공개 단계에서 모두에게
 
 do $$
+declare
+  t text;
+  n bigint;
 begin
-  if to_regclass('public.auction_sessions') is not null then
-    if exists (select 1 from public.auction_sessions) then
-      raise exception '경매 기록이 있어 멈췄어요. 이 마이그레이션은 경매가 하나도 없을 때만 실행하세요.';
+  foreach t in array array['auction_lots', 'auction_entries', 'auction_bids', 'auction_scores', 'auction_predictions'] loop
+    if to_regclass('public.' || t) is not null then
+      execute format('select count(*) from public.%I', t) into n;
+      if n > 0 then
+        raise exception '%에 기록이 % 줄 있어 멈췄어요. 로트·참가자·입찰·채점이 없는 경매만 옮길 수 있어요.', t, n;
+      end if;
     end if;
-  end if;
+  end loop;
 end;
 $$;
 
 drop table if exists
   public.auction_scores, public.auction_cups, public.auction_predictions, public.auction_entries,
-  public.auction_bids, public.auction_lot_prices, public.auction_lot_info, public.auction_lots,
-  public.auction_teams, public.auction_sessions
+  public.auction_bids, public.auction_lot_prices, public.auction_lot_info, public.auction_lots
   cascade;
 
 drop function if exists
@@ -35,7 +41,7 @@ drop function if exists
   cascade;
 
 -- ───────────────────────── 경매(행사 1회) ─────────────────────────
-create table public.auction_sessions (
+create table if not exists public.auction_sessions (
   id              uuid primary key default gen_random_uuid(),
   title           text not null check (char_length(title) between 1 and 60),
   held_on         date not null default current_date,
@@ -52,19 +58,26 @@ create table public.auction_sessions (
   created_at      timestamptz not null default now(),
   updated_at      timestamptz not null default now()
 );
-create index auction_sessions_held_idx on public.auction_sessions (held_on desc);
+-- 이전 방식으로 만든 경매: 벌칙 원두 열을 빼고, 단계를 새 단계로 옮긴다
+alter table public.auction_sessions drop column if exists penalty_label, drop column if exists penalty_price;
+alter table public.auction_sessions drop constraint if exists auction_sessions_phase_check;
+update public.auction_sessions set phase = case phase when 'preview' then 'tasting' when 'scoring' then 'reveal' else phase end
+  where phase not in ('setup', 'tasting', 'auction', 'reveal');
+alter table public.auction_sessions add constraint auction_sessions_phase_check check (phase in ('setup', 'tasting', 'auction', 'reveal'));
+create index if not exists auction_sessions_held_idx on public.auction_sessions (held_on desc);
 
+drop trigger if exists auction_sessions_touch on public.auction_sessions;
 create trigger auction_sessions_touch before update on public.auction_sessions
   for each row execute function public.touch_updated_at();
 
 -- ───────────────────────── 조 ─────────────────────────
-create table public.auction_teams (
+create table if not exists public.auction_teams (
   id         uuid primary key default gen_random_uuid(),
   session_id uuid not null references public.auction_sessions (id) on delete cascade,
   sort       smallint not null default 0,
   name       text not null check (char_length(name) between 1 and 20)
 );
-create index auction_teams_session_idx on public.auction_teams (session_id, sort);
+create index if not exists auction_teams_session_idx on public.auction_teams (session_id, sort);
 
 -- ───────────────────────── 컵(로트) — 공개되는 것은 세 자리 코드와 경매 결과뿐 ─────────────────────────
 create table public.auction_lots (
@@ -284,6 +297,8 @@ declare
   t text;
 begin
   foreach t in array array['auction_sessions', 'auction_teams', 'auction_lots', 'auction_bids'] loop
+    execute format('drop policy if exists "%s: 누구나 읽기" on public.%I', t, t);
+    execute format('drop policy if exists "%s: 운영진 쓰기" on public.%I', t, t);
     execute format('create policy "%s: 누구나 읽기" on public.%I for select to anon, authenticated using (true)', t, t);
     execute format(
       'create policy "%s: 운영진 쓰기" on public.%I for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()))',
