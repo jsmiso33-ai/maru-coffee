@@ -94,7 +94,7 @@ function Screen({ data }) {
 }
 
 function TastingScreen({ data }) {
-  const { entries, scores, lots, session } = data;
+  const { entries, scores, lots } = data;
   const { isAdmin } = useAuth();
   const codes = [...lots].sort(byCode);
   // 운영진 계정으로 열었을 때만 누가 얼마나 채점했는지 알 수 있다
@@ -126,7 +126,7 @@ function TastingScreen({ data }) {
               ))}
             </ul>
           </div>
-          <p className="text-xl text-muted">감정 예측 제출 {predicted.size}/{data.teams.length}개 조 · 경매 시작가 {session.start_price}</p>
+          <p className="text-xl text-muted">감정 예측 제출 {predicted.size}/{data.teams.length}개 조</p>
         </div>
       )}
     </div>

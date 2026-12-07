@@ -48,7 +48,7 @@ export default function RevealBoard({ data, big = false, adminView = false }) {
           <tbody>
             {rows.map((r, i) => (
               <tr key={r.lot.id} className={cx('border-b border-line last:border-0', r.lot.status === 'unsold' && 'bg-accent-soft/60')}>
-                <td className="px-4 py-3 font-display tnum">{r.score == null ? '—' : i + 1}</td>
+                <td className="px-4 py-3 font-display tnum">{r.score == null ? '—' : rows.filter((o) => o.score != null && o.score > r.score).length + 1}</td>
                 <td className="px-3 py-3 font-display tnum">{r.lot.code}</td>
                 <td className="px-3 py-3 text-right">
                   <span className={cx('font-display tnum', big ? 'text-3xl' : 'text-lg')}>{r.score ?? '—'}</span>
