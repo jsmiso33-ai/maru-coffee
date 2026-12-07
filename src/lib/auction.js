@@ -1,19 +1,19 @@
 // 원두 경매 규칙 — 참가자 화면·운영 콘솔·큰 화면이 함께 쓰는 순수 함수 (DB 접근 없음)
 //
-// 규칙 요약
-//   · 조당 정확히 1개 낙찰. 낙찰받은 조는 더 입찰하지 않는다. 끝까지 못 받은 조는 벌칙 원두.
-//   · 시작가에 아무도 안 부르면 유찰 → 그 로트는 사라진다(다시 나오지 않음).
-//   · 앞쪽은 한 로트씩 공개 호가, 마지막 sim_lots개는 COE식 동시 경매(입찰마다 타이머 리셋).
-//   · 블라인드 컵 = 조별 컵(낙찰 로트 또는 벌칙) + 유찰 로트 중 추첨한 1개.
-//   · 베스트 딜 = 컵 점수 + 남은 크레딧 ÷ bonus_divisor (벌칙 원두 조는 보너스 없음).
-//   · 감정가상 = 실제가 순위 예측 오차 합이 가장 작은 조, 동점이면 가장 비싼 로트를 맞힌 조.
+// 규칙 요약 (맛 먼저)
+//   · 원두 정체를 모른 채 세 자리 코드만 붙은 컵을 모두 맛보고 채점한다. 조별로 실제가 순위도 예측한다.
+//   · 경매는 컵 코드로 한다. 조당 정확히 1개 낙찰, 낙찰받은 조는 더 입찰하지 않는다.
+//   · 시작가에 아무도 안 부르면 유찰 → 그 컵은 사라진다(다시 나오지 않음).
+//   · 앞쪽은 한 컵씩 공개 호가, 마지막 sim_lots개는 COE식 동시 경매(입찰마다 타이머 리셋).
+//   · 베스트 컵 = 낙찰된 컵 중 전체 평균 점수 1위를 가져간 조.
+//   · 베스트 딜 = 낙찰받은 컵의 전체 평균 점수 + 남은 크레딧 ÷ bonus_divisor (낙찰 못 받은 조는 제외).
+//   · 감정가상 = 실제가 순위 예측 오차 합이 가장 작은 조, 동점이면 가장 비싼 원두를 맞힌 조.
 
 export const PHASES = [
-  { key: 'setup', label: '준비', desc: '운영진이 로트와 조를 준비하고 있어요.' },
-  { key: 'preview', label: '열람', desc: '정보 카드를 보고 조를 등록한 뒤, 조별로 실제 가격 순위를 예측해요. 실물과 향만, 시음은 금지.' },
-  { key: 'auction', label: '경매', desc: '조당 정확히 1개. 시작가에 아무도 안 부르면 그 로트는 사라져요.' },
-  { key: 'scoring', label: '채점', desc: '컵 코드만 보고 채점해요. 우리 조 컵은 채점하지 않아요.' },
-  { key: 'reveal', label: '공개', desc: '컵 점수와 낙찰가를 놓고 실제 가격을 하나씩 엽니다.' },
+  { key: 'setup', label: '준비', desc: '운영진이 원두와 조를 준비하고 있어요.' },
+  { key: 'tasting', label: '시음', desc: '원두 정체는 비밀이에요. 컵 코드만 보고 모든 컵을 맛보고 채점한 뒤, 조별로 실제 가격 순위를 예측해요.' },
+  { key: 'auction', label: '경매', desc: '컵 코드로 경매해요. 조당 정확히 1개, 시작가에 아무도 안 부르면 그 컵은 사라져요.' },
+  { key: 'reveal', label: '공개', desc: '평균 점수와 낙찰가를 놓고, 컵마다 원두 정체와 실제 가격을 하나씩 엽니다.' },
 ];
 
 export function phaseIndex(phase) {
@@ -45,7 +45,11 @@ export function anchorFor(value) {
   return SCORE_ANCHORS.find((a) => value >= a.value)?.label ?? '마시기 힘들다';
 }
 
-// 운영 콘솔의 "예시 7종 채우기" — 기획서의 예시 구성. 농장·고도 등은 실제 원두에 맞게 채운다.
+export function scoreTotal(s) {
+  return s ? SCORE_ITEMS.reduce((sum, i) => sum + s[i.key], 0) : null;
+}
+
+// 운영 콘솔의 "예시 7종 채우기" — 룰 문서의 예시 구성. 농장·고도 등은 실제 원두에 맞게 채운다.
 export const EXAMPLE_LOTS = [
   { origin: '브라질', process: '내추럴' },
   { origin: '콜롬비아', process: '워시드' },
@@ -70,6 +74,12 @@ export function lotMark(no) {
   return CIRCLED[no - 1] ?? `${no}번`;
 }
 
+// "382번 컵" 또는 원두 정체를 볼 수 있으면 "382번 컵 · 브라질"
+export function cupName(lot, info) {
+  if (!lot) return '';
+  return info ? `${lot.code}번 컵 · ${info.origin}` : `${lot.code}번 컵`;
+}
+
 export function credits(n) {
   return n == null ? '—' : Number(n).toLocaleString('ko-KR');
 }
@@ -82,8 +92,8 @@ export function round1(n) {
   return Math.round(n * 10) / 10;
 }
 
-const byNo = (a, b) => a.no - b.no;
-const byOpened = (a, b) => (a.opened_order ?? 99) - (b.opened_order ?? 99) || a.no - b.no;
+export const byCode = (a, b) => String(a.code).localeCompare(String(b.code));
+const byOpened = (a, b) => (a.opened_order ?? 99) - (b.opened_order ?? 99) || byCode(a, b);
 const bySort = (a, b) => (a.sort ?? 0) - (b.sort ?? 0) || String(a.name).localeCompare(String(b.name), 'ko');
 
 export function sortTeams(teams) {
@@ -92,7 +102,7 @@ export function sortTeams(teams) {
 
 // ───────────────────────── 경매 상태 ─────────────────────────
 
-// 로트별 최고 호가 (입찰 기록에서)
+// 컵별 최고 호가 (입찰 기록에서)
 export function highBids(bids) {
   const highs = new Map();
   for (const b of bids) {
@@ -111,7 +121,7 @@ export function auctionState({ session, teams, lots, bids }) {
   });
   const teamById = new Map(teamRows.map((r) => [r.team.id, r]));
   const open = lots.filter((l) => l.status === 'open').sort(byOpened);
-  const waiting = lots.filter((l) => l.status === 'waiting').sort(byNo);
+  const waiting = lots.filter((l) => l.status === 'waiting').sort(byCode);
   const closed = lots.filter((l) => l.status === 'sold' || l.status === 'unsold').sort(byOpened);
   const highs = highBids(bids);
   const leading = new Map();
@@ -149,20 +159,20 @@ export function minBid(session, high) {
 
 // 입찰을 기록해도 되는지. 문제가 있으면 이유(문장), 없으면 null
 export function bidError({ session, state, lot, teamId, amount }) {
-  if (!lot || lot.status !== 'open') return '진행 중인 로트가 아니에요.';
+  if (!lot || lot.status !== 'open') return '진행 중인 컵이 아니에요.';
   const row = state.teamById.get(teamId);
   if (!row) return '입찰한 조를 골라 주세요.';
   const name = row.team.name;
   if (!row.eligible) return `${name}: 이미 낙찰받은 조예요.`;
   if (!Number.isInteger(amount) || amount < 0) return '금액을 숫자로 입력해 주세요.';
   const high = state.highs.get(lot.id);
-  if (high?.team_id === teamId) return `${name}: 이미 이 로트의 최고가예요.`;
+  if (high?.team_id === teamId) return `${name}: 이미 이 컵의 최고가예요.`;
   const min = minBid(session, high);
   if (amount < min) return `${credits(min)} 이상 불러야 해요.`;
   if ((amount - session.start_price) % session.bid_step !== 0) return `호가는 ${credits(session.bid_step)} 단위예요.`;
   if (amount > row.balance) return `${name}: 잔액 ${credits(row.balance)}을 넘어요.`;
   const leadingLot = state.leading.get(teamId);
-  if (leadingLot && leadingLot !== lot.id) return `${name}: 다른 로트에서 최고가예요. 한 번에 한 로트만 이끌 수 있어요.`;
+  if (leadingLot && leadingLot !== lot.id) return `${name}: 다른 컵에서 최고가예요. 한 번에 한 컵만 이끌 수 있어요.`;
   return null;
 }
 
@@ -183,23 +193,7 @@ export function secondsLeft(endsAt, offsetMs = 0, now = Date.now()) {
   return Math.max(0, Math.ceil((Date.parse(endsAt) - (now + offsetMs)) / 1000));
 }
 
-// ───────────────────────── 블라인드 컵 ─────────────────────────
-
-// 서로 다른 세 자리 코드. 가능하면 첫 자리도 모두 달라서 헷갈리지 않게
-export function randomCodes(n, rng = Math.random) {
-  const codes = new Set();
-  const firsts = n <= 9 ? shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9], rng).slice(0, n) : null;
-  let i = 0;
-  while (codes.size < n) {
-    const first = firsts ? firsts[i] : 1 + Math.floor(rng() * 9);
-    const code = String(first * 100 + Math.floor(rng() * 100)).padStart(3, '0');
-    if (!codes.has(code)) {
-      codes.add(code);
-      i += 1;
-    }
-  }
-  return [...codes];
-}
+// ───────────────────────── 컵 코드 ─────────────────────────
 
 export function shuffle(list, rng = Math.random) {
   const a = [...list];
@@ -210,34 +204,39 @@ export function shuffle(list, rng = Math.random) {
   return a;
 }
 
-// 경매가 끝난 뒤 만들 컵 목록: 조마다 1컵(낙찰 로트 또는 벌칙) + 유찰 로트 중 1개
-export function planCups({ teams, lots, rng = Math.random }) {
-  const won = new Map(lots.filter((l) => l.status === 'sold').map((l) => [l.winner_team_id, l]));
-  const cups = sortTeams(teams).map((t) => (won.has(t.id)
-    ? { kind: 'lot', team_id: t.id, lot_id: won.get(t.id).id }
-    : { kind: 'penalty', team_id: t.id, lot_id: null }));
-  const unsold = lots.filter((l) => l.status === 'unsold');
-  if (unsold.length) cups.push({ kind: 'unsold', team_id: null, lot_id: pickRandom(unsold, rng).id });
-  const codes = randomCodes(cups.length, rng);
-  return cups.map((c, i) => ({ ...c, code: codes[i] }));
+// 이미 쓴 코드(taken)와 겹치지 않는 세 자리 코드 n개. 가능하면 첫 자리도 서로 달라서 헷갈리지 않게
+export function freshCodes(taken, n, rng = Math.random) {
+  const used = new Set(taken);
+  const usedFirst = new Set([...used].map((c) => String(c)[0]));
+  const freeFirsts = shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9].filter((d) => !usedFirst.has(String(d))), rng);
+  const out = [];
+  for (let guard = 0; out.length < n && guard < 20000; guard += 1) {
+    const first = freeFirsts.length ? freeFirsts[0] : 1 + Math.floor(rng() * 9);
+    const code = String(first * 100 + Math.floor(rng() * 100));
+    if (used.has(code)) continue;
+    used.add(code);
+    out.push(code);
+    if (freeFirsts.length) freeFirsts.shift();
+  }
+  return out;
 }
 
-export const CUP_KIND = { lot: '낙찰 로트', penalty: '벌칙 원두', unsold: '유찰 컵' };
+// 시음 순서: 사람마다 시작 컵을 다르게 해서 한 방향으로 돈다
+export function tastingOrder(lots, startIndex = 0) {
+  const sorted = [...lots].sort(byCode);
+  if (!sorted.length) return sorted;
+  const k = ((startIndex % sorted.length) + sorted.length) % sorted.length;
+  return [...sorted.slice(k), ...sorted.slice(0, k)];
+}
 
 // ───────────────────────── 공개·시상 ─────────────────────────
 
-// 실제가를 여는 순서: 컵 점수가 낮은 로트부터, 그다음 컵이 없는 로트(로트 번호 순)
-export function revealSequence({ lots, cups, cupResults }) {
-  const score = new Map(cupResults.map((r) => [r.cup_id, Number(r.score)]));
-  const cupOfLot = new Map(cups.filter((c) => c.lot_id).map((c) => [c.lot_id, c]));
-  const withCup = lots.filter((l) => cupOfLot.has(l.id));
-  const without = lots.filter((l) => !cupOfLot.has(l.id)).sort(byNo);
-  withCup.sort((a, b) => {
-    const sa = score.get(cupOfLot.get(a.id).id) ?? Infinity;
-    const sb = score.get(cupOfLot.get(b.id).id) ?? Infinity;
-    return sa - sb || a.no - b.no;
-  });
-  return [...withCup, ...without].map((l) => l.id);
+// 원두 정체·실제가를 여는 순서: 평균 점수가 낮은 컵부터, 점수 없는 컵은 맨 뒤
+export function revealSequence({ lots, results }) {
+  const score = new Map(results.map((r) => [r.lot_id, Number(r.score)]));
+  return [...lots]
+    .sort((a, b) => (score.get(a.id) ?? Infinity) - (score.get(b.id) ?? Infinity) || byCode(a, b))
+    .map((l) => l.id);
 }
 
 // 값이 클수록 1위, 같은 값은 같은 순위(1, 2, 2, 4)
@@ -258,7 +257,7 @@ function winnersBy(rows, key) {
   return scored.filter((r) => r[key] === best).map((r) => r.team.id);
 }
 
-// 예측 순위 오차 합: |예측 순위 − 실제 순위|. 예측에서 빠진 로트는 꼴찌로 친다
+// 예측 순위 오차 합: |예측 순위 − 실제 순위|. 예측에서 빠진 컵은 꼴찌로 친다
 export function appraisalError(ranking, lots, actualRank) {
   const ids = new Set(lots.map((l) => l.id));
   const order = ranking.filter((id) => ids.has(id));
@@ -266,39 +265,33 @@ export function appraisalError(ranking, lots, actualRank) {
   return lots.reduce((sum, l) => sum + Math.abs((predicted.get(l.id) ?? lots.length) - actualRank.get(l.id)), 0);
 }
 
-export function computeResults({ session, teams, lots, cups, cupResults, prices, predictions }) {
-  const result = new Map(cupResults.map((r) => [r.cup_id, r]));
-  const lotById = new Map(lots.map((l) => [l.id, l]));
+export function computeResults({ session, teams, lots, info, results, predictions }) {
+  const resultByLot = new Map(results.map((r) => [r.lot_id, r]));
+  const infoByLot = new Map(info.map((i) => [i.lot_id, i]));
   const teamById = new Map(teams.map((t) => [t.id, t]));
-  const priceByLot = new Map(prices.map((p) => [p.lot_id, p.retail_100g]));
+  const scoreOf = (lot) => (resultByLot.has(lot.id) ? Number(resultByLot.get(lot.id).score) : null);
 
-  const cupRows = cups.map((cup) => {
-    const r = result.get(cup.id) ?? null;
-    return {
-      cup,
-      team: teamById.get(cup.team_id) ?? null,
-      lot: lotById.get(cup.lot_id) ?? null,
-      result: r,
-      score: r ? Number(r.score) : null,
-    };
-  });
+  const lotRows = lots.map((lot) => ({
+    lot,
+    info: infoByLot.get(lot.id) ?? null,
+    team: lot.status === 'sold' ? teamById.get(lot.winner_team_id) ?? null : null,
+    result: resultByLot.get(lot.id) ?? null,
+    score: scoreOf(lot),
+  }));
 
   const teamRows = sortTeams(teams).map((team) => {
-    const cup = cups.find((c) => c.team_id === team.id) ?? null;
-    const r = cup ? result.get(cup.id) : null;
     const lot = lots.find((l) => l.status === 'sold' && l.winner_team_id === team.id) ?? null;
-    const penalty = !lot;
     const spent = lot?.price ?? 0;
     const leftover = session.budget - spent;
-    const bonus = penalty ? 0 : round1(leftover / session.bonus_divisor);
-    const score = r ? Number(r.score) : null;
-    return { team, cup, lot, penalty, spent, leftover, bonus, score, deal: score == null ? null : round1(score + bonus) };
+    const bonus = lot ? round1(leftover / session.bonus_divisor) : 0;
+    const score = lot ? scoreOf(lot) : null;
+    return { team, lot, spent, leftover, bonus, score, deal: score == null ? null : round1(score + bonus) };
   });
 
-  const allPriced = lots.length > 0 && lots.every((l) => priceByLot.has(l.id));
+  const allPriced = lots.length > 0 && lots.every((l) => infoByLot.get(l.id)?.retail_100g != null);
   let appraisal = null;
   if (allPriced) {
-    const actualRank = competitionRank(lots, (l) => priceByLot.get(l.id));
+    const actualRank = competitionRank(lots, (l) => infoByLot.get(l.id).retail_100g);
     const rows = predictions
       .filter((p) => teamById.has(p.team_id))
       .map((p) => ({
@@ -318,7 +311,7 @@ export function computeResults({ session, teams, lots, cups, cupResults, prices,
   }
 
   return {
-    cupRows,
+    lotRows,
     teamRows,
     bestCup: winnersBy(teamRows, 'score'),
     bestDeal: winnersBy(teamRows, 'deal'),
@@ -327,9 +320,9 @@ export function computeResults({ session, teams, lots, cups, cupResults, prices,
   };
 }
 
-// 감정 예측 화면의 시작 순서: 저장된 예측이 지금 로트와 맞으면 그대로, 아니면 로트 번호 순
+// 감정 예측 화면의 시작 순서: 저장된 예측이 지금 컵들과 맞으면 그대로, 아니면 코드 순
 export function initialRanking(lots, saved) {
-  const ids = [...lots].sort(byNo).map((l) => l.id);
+  const ids = [...lots].sort(byCode).map((l) => l.id);
   if (saved?.length === ids.length && ids.every((id) => saved.includes(id))) return [...saved];
   return ids;
 }

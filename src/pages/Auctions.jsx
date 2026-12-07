@@ -20,7 +20,7 @@ export default function Auctions() {
         eyebrow="Bean Auction" title="원두 경매"
         action={isAdmin && !creating && <Button onClick={() => setCreating(true)}><Plus size={18} /> 새 경매</Button>}
       >
-        맛을 모르는 채로 정보만 보고 원두를 낙찰받고, 그 판단이 옳았는지 블라인드 컵으로 확인해요.
+        원두 정체를 모르는 채로 맛만 보고 채점하고, 그 입맛으로 경매해요. 마지막에 원두 정체와 실제 가격을 열어 봐요.
       </PageHeader>
 
       {!isConfigured && <Notice>Supabase가 연결되면 운영진이 연 경매가 여기에 보여요.</Notice>}

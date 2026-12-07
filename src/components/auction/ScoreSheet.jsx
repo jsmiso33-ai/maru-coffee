@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Check, Minus, Plus } from 'lucide-react';
 import { Button, Card, cx } from '../ui.jsx';
-import { SCORE_ANCHORS, SCORE_DEFAULT, SCORE_ITEMS, SCORE_MAX, anchorFor } from '../../lib/auction.js';
+import { SCORE_ANCHORS, SCORE_DEFAULT, SCORE_ITEMS, SCORE_MAX, anchorFor, tastingOrder } from '../../lib/auction.js';
 import { saveScore } from '../../lib/auctionDb.js';
 
 export function ScoreAnchors({ big = false }) {
@@ -16,49 +16,52 @@ export function ScoreAnchors({ big = false }) {
   );
 }
 
-// 참가자 채점표: 컵 코드마다 다섯 항목(0~20). 우리 조 컵은 비워 둔다
-export default function ScoreSheet({ cups, scores, userId, locked = false, onSaved }) {
-  const mine = new Map(scores.filter((s) => s.user_id === userId).map((s) => [s.cup_id, s]));
-  const toScore = cups.filter((c) => !c.own);
-  const done = toScore.filter((c) => mine.has(c.id)).length;
+// 참가자 채점표: 모든 컵을 다섯 항목(0~20)으로. startIndex로 사람마다 시작 컵을 다르게 한다
+export default function ScoreSheet({ sessionId, lots, scores, userId, startIndex = 0, locked = false, onSaved }) {
+  const mine = new Map(scores.filter((s) => s.user_id === userId).map((s) => [s.lot_id, s]));
+  const order = tastingOrder(lots, startIndex);
+  const done = order.filter((l) => mine.has(l.id)).length;
   return (
     <section aria-label="채점표" className="space-y-4">
       <Card className="space-y-3 p-4 sm:p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-lg font-bold">채점표</h2>
           <p className="text-sm font-semibold tnum" aria-live="polite">
-            {done}/{toScore.length}잔 저장
+            {done}/{order.length}잔 저장
           </p>
         </div>
         <div className="h-2 overflow-hidden rounded-full bg-sunken" aria-hidden>
-          <div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${toScore.length ? (done / toScore.length) * 100 : 0}%` }} />
+          <div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${order.length ? (done / order.length) * 100 : 0}%` }} />
         </div>
-        <p className="text-sm text-muted">항목마다 0~20점. 채점 전에 기준을 맞춰 두세요.</p>
+        {order.length > 0 && !locked && (
+          <p className="text-sm text-ink-soft">
+            <strong className="font-display text-base tnum">{order[0].code}</strong>번 컵부터 아래 순서대로 마셔요. 사람마다 시작 컵이 달라요.
+          </p>
+        )}
+        <p className="text-sm text-muted">
+          {locked ? '경매가 시작돼 채점이 잠겼어요. 경매 중에 내 점수를 참고하세요.' : '항목마다 0~20점. 채점 전에 기준을 맞춰 두세요.'}
+        </p>
         <ScoreAnchors />
       </Card>
-      {!cups.length && <p className="text-sm text-muted">컵이 준비되면 여기에 코드가 나타나요.</p>}
+      {!order.length && <p className="text-sm text-muted">컵이 준비되면 여기에 코드가 나타나요.</p>}
       <div className="grid gap-4 md:grid-cols-2">
-        {cups.map((cup) => (cup.own ? (
-          <Card key={cup.id} className="flex items-center justify-between gap-3 border-dashed p-4 sm:p-5">
-            <span className="font-display text-4xl tnum text-muted">{cup.code}</span>
-            <span className="text-sm font-semibold text-muted">우리 조 컵 — 채점하지 않아요</span>
-          </Card>
-        ) : (
+        {order.map((lot) => (
           <CupScoreCard
-            key={`${cup.id}-${mine.get(cup.id)?.updated_at ?? 'new'}`}
-            cup={cup}
-            saved={mine.get(cup.id) ?? null}
+            key={`${lot.id}-${mine.get(lot.id)?.updated_at ?? 'new'}`}
+            sessionId={sessionId}
+            lot={lot}
+            saved={mine.get(lot.id) ?? null}
             userId={userId}
             locked={locked}
             onSaved={onSaved}
           />
-        )))}
+        ))}
       </div>
     </section>
   );
 }
 
-function CupScoreCard({ cup, saved, userId, locked, onSaved }) {
+function CupScoreCard({ sessionId, lot, saved, userId, locked, onSaved }) {
   const [values, setValues] = useState(() => Object.fromEntries(SCORE_ITEMS.map((i) => [i.key, saved?.[i.key] ?? SCORE_DEFAULT])));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -70,7 +73,7 @@ function CupScoreCard({ cup, saved, userId, locked, onSaved }) {
     setBusy(true);
     setError('');
     try {
-      await saveScore(cup.id, userId, values);
+      await saveScore(sessionId, lot.id, userId, values);
       onSaved?.();
     } catch (e) {
       setError(e.message);
@@ -79,23 +82,25 @@ function CupScoreCard({ cup, saved, userId, locked, onSaved }) {
     }
   };
 
-  const status = saved && !dirty
-    ? <span className="inline-flex items-center gap-1 text-ok"><Check size={15} aria-hidden /> 저장됨</span>
-    : saved ? <span className="text-accent">바꾼 점수는 아직 저장 전</span> : <span className="text-muted">아직 저장 안 함</span>;
+  const status = locked
+    ? (saved ? <span className="text-ink-soft">저장된 점수</span> : <span className="text-muted">채점 안 함</span>)
+    : saved && !dirty
+      ? <span className="inline-flex items-center gap-1 text-ok"><Check size={15} aria-hidden /> 저장됨</span>
+      : saved ? <span className="text-accent">바꾼 점수는 아직 저장 전</span> : <span className="text-muted">아직 저장 안 함</span>;
 
   return (
     <Card className={cx('p-4 sm:p-5', saved && !dirty && 'border-ok/50')}>
       <div className="flex items-start justify-between gap-3">
-        <h3 className="font-display text-4xl leading-none tnum" aria-label={`컵 ${cup.code}`}>{cup.code}</h3>
+        <h3 className="font-display text-4xl leading-none tnum" aria-label={`${lot.code}번 컵`}>{lot.code}</h3>
         <p className="text-right">
-          <span className="font-display text-3xl tnum">{total}</span><span className="text-sm text-muted">/100</span>
+          <span className="font-display text-3xl tnum">{locked && !saved ? '—' : total}</span><span className="text-sm text-muted">/100</span>
           <span className="block text-xs font-semibold">{status}</span>
         </p>
       </div>
       <fieldset disabled={locked || busy} className="mt-4 space-y-3">
-        <legend className="sr-only">컵 {cup.code} 항목별 점수</legend>
+        <legend className="sr-only">{lot.code}번 컵 항목별 점수</legend>
         {SCORE_ITEMS.map((item) => {
-          const id = `score-${cup.id}-${item.key}`;
+          const id = `score-${lot.id}-${item.key}`;
           const v = values[item.key];
           return (
             <div key={item.key}>

@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router';
 import { ArrowLeft, Monitor, Settings2, Users } from 'lucide-react';
 import { useAuth } from '../lib/auth.jsx';
 import { register, unregister, useAuctionLive, useServerOffset } from '../lib/auctionDb.js';
-import { auctionState, credits, lotMark, phaseInfo } from '../lib/auction.js';
+import { auctionState, byCode, credits, phaseInfo, scoreTotal } from '../lib/auction.js';
 import { formatDate } from '../lib/format.js';
 import { Button, Card, Label, Notice, Spinner, cx } from '../components/ui.jsx';
 import { GoogleMark } from '../components/Layout.jsx';
@@ -26,14 +26,16 @@ export default function AuctionRoom() {
 }
 
 function Room({ data, reload }) {
-  const { session, teams, lots, bids, entries } = data;
+  const { session, teams, lots, bids, entries, scores } = data;
   const { user, isAdmin, displayName } = useAuth();
   const offset = useServerOffset();
   const state = useMemo(() => auctionState({ session, teams, lots, bids }), [session, teams, lots, bids]);
   const me = user ? entries.find((e) => e.user_id === user.id) ?? null : null;
   const myTeam = me ? teams.find((t) => t.id === me.team_id) : null;
+  const myScores = new Map(scores.filter((s) => s.user_id === user?.id).map((s) => [s.lot_id, s]));
   const phase = session.phase;
-  const canJoin = phase === 'preview' || phase === 'auction';
+  const canJoin = phase === 'tasting' || phase === 'auction';
+  const myPrediction = me ? data.predictions.find((p) => p.team_id === me.team_id) : null;
 
   return (
     <article className="mx-auto max-w-5xl space-y-6">
@@ -62,81 +64,100 @@ function Room({ data, reload }) {
       {!user ? (
         phase !== 'reveal' && <LoginCard />
       ) : me ? (
-        <MyTeamCard data={data} me={me} myTeam={myTeam} state={state} editable={phase === 'preview'} reload={reload} />
+        <MyTeamCard data={data} me={me} myTeam={myTeam} state={state} editable={phase === 'tasting'} reload={reload} />
       ) : canJoin ? (
         <JoinCard data={data} userId={user.id} defaultName={displayName} reload={reload} />
-      ) : phase === 'scoring' ? (
-        <Notice>채점은 참가 등록한 사람만 할 수 있어요. 등록이 필요하면 운영진에게 말해 주세요.</Notice>
       ) : null}
 
-      {phase === 'setup' && <Notice>운영진이 로트와 조를 준비하고 있어요. 열람이 시작되면 이 화면에 정보 카드가 나타나요.</Notice>}
+      {phase === 'setup' && <Notice>운영진이 원두와 조를 준비하고 있어요. 시음이 시작되면 이 화면에 채점표가 나타나요.</Notice>}
 
-      {phase === 'preview' && (
+      {phase === 'tasting' && (
         <>
-          <LotGrid lots={lots} />
+          {me && (
+            <ScoreSheet
+              sessionId={session.id}
+              lots={lots}
+              scores={scores}
+              userId={user.id}
+              startIndex={entries.findIndex((e) => e.user_id === user.id)}
+              onSaved={reload}
+            />
+          )}
           {me && (
             <PredictionForm
-              key={data.predictions.find((p) => p.team_id === me.team_id)?.updated_at ?? 'new'}
+              key={myPrediction?.updated_at ?? 'new'}
               session={session}
               lots={lots}
-              saved={data.predictions.find((p) => p.team_id === me.team_id)}
+              saved={myPrediction}
               entries={entries}
               teamId={me.team_id}
+              myScores={myScores}
               locked={false}
               onSaved={reload}
             />
           )}
-          <RulesCard session={session} lotCount={lots.length} teamCount={teams.length} />
+          <RulesCard session={session} lotCount={lots.length} />
         </>
       )}
 
       {phase === 'auction' && (
         <>
           {!state.open.length && !state.finished && (
-            <Notice>다음 로트를 기다리는 중이에요. 남은 로트 {state.waiting.length}개.</Notice>
+            <Notice>다음 컵을 기다리는 중이에요. 남은 컵 {state.waiting.length}개.</Notice>
           )}
-          {state.finished && <Notice tone="accent">경매가 끝났어요. 이제 추출 시간 — 운영진 안내에 따라 컵을 내려 주세요.</Notice>}
-          <LiveLots session={session} state={state} bids={bids} offset={offset} myTeamId={me?.team_id} />
-          <TeamBoard state={state} entries={entries} myTeamId={me?.team_id} finished={state.finished} session={session} />
+          {state.finished && <Notice tone="accent">경매가 끝났어요. 곧 원두 정체와 실제 가격을 공개해요.</Notice>}
+          <LiveLots session={session} state={state} bids={bids} offset={offset} myTeamId={me?.team_id} myScores={myScores} />
+          <TeamBoard state={state} entries={entries} myTeamId={me?.team_id} finished={state.finished} />
           <ClosedLots state={state} />
           {state.waiting.length > 0 && (
-            <details className="group">
-              <summary className="cursor-pointer text-sm font-semibold text-muted hover:text-ink">남은 로트 {state.waiting.length}개 보기</summary>
-              <div className="mt-3"><LotGrid lots={state.waiting} /></div>
-            </details>
+            <section aria-label="남은 컵">
+              <h2 className="mb-2 text-base font-bold">남은 컵 {state.waiting.length}개</h2>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                {state.waiting.map((lot) => <LotCard key={lot.id} lot={lot} myScore={myScores.get(lot.id)} showStatus={false} />)}
+              </div>
+            </section>
           )}
+          {me && <MyScores lots={lots} myScores={myScores} />}
           {me && (
             <details>
               <summary className="cursor-pointer text-sm font-semibold text-muted hover:text-ink">우리 조 감정 예측 보기</summary>
               <div className="mt-3">
-                <PredictionForm session={session} lots={lots} saved={data.predictions.find((p) => p.team_id === me.team_id)} entries={entries} teamId={me.team_id} locked />
+                <PredictionForm session={session} lots={lots} saved={myPrediction} entries={entries} teamId={me.team_id} myScores={myScores} locked />
               </div>
             </details>
           )}
         </>
       )}
 
-      {phase === 'scoring' && me && (
-        <ScoreSheet cups={data.scoringCups} scores={data.scores} userId={user.id} onSaved={reload} />
-      )}
-
       {phase === 'reveal' && (
         <>
           <RevealBoard data={data} />
-          {me && data.scores.some((s) => s.user_id === user.id) && <MyScores data={data} userId={user.id} />}
+          {me && myScores.size > 0 && <MyScores lots={lots} myScores={myScores} results={data.results} />}
         </>
       )}
     </article>
   );
 }
 
-function LotGrid({ lots }) {
+// 내가 준 점수(공개 단계에서는 전체 평균과 나란히)
+function MyScores({ lots, myScores, results }) {
+  const avg = new Map((results ?? []).map((r) => [r.lot_id, r.score]));
+  const rows = [...lots].sort(byCode);
   return (
-    <section aria-label="정보 카드">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {lots.map((lot) => <LotCard key={lot.id} lot={lot} showStatus={lot.status !== 'waiting'} />)}
-      </div>
-    </section>
+    <details open={!results}>
+      <summary className="cursor-pointer text-sm font-semibold text-muted hover:text-ink">내가 준 점수 보기</summary>
+      <ul className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {rows.map((lot) => (
+          <li key={lot.id} className="flex items-baseline justify-between rounded-xl border border-line bg-surface px-3 py-2 text-sm">
+            <span className="font-display text-lg tnum">{lot.code}</span>
+            <span className="tnum">
+              <strong>{scoreTotal(myScores.get(lot.id)) ?? '—'}</strong>
+              {results && <span className="text-muted"> / 평균 {avg.get(lot.id) ?? '—'}</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -144,7 +165,7 @@ function LoginCard() {
   const { signIn } = useAuth();
   return (
     <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
-      <p className="text-sm text-ink-soft">참가 등록·감정 예측·채점은 구글 로그인 후에 할 수 있어요.</p>
+      <p className="text-sm text-ink-soft">참가 등록·채점·감정 예측은 구글 로그인 후에 할 수 있어요.</p>
       <Button variant="outline" onClick={signIn}><GoogleMark /> 구글로 로그인</Button>
     </Card>
   );
@@ -261,7 +282,7 @@ function MyTeamCard({ data, me, myTeam, state, editable, reload }) {
       </div>
       {row?.lot && (
         <p className="mt-3 rounded-xl bg-sunken px-3 py-2 text-sm">
-          낙찰 · <strong>{lotMark(row.lot.no)} {row.lot.origin}</strong> · <strong className="tnum">{credits(row.lot.price)}</strong> 크레딧
+          낙찰 · <strong className="font-display tnum">{row.lot.code}</strong>번 컵 · <strong className="tnum">{credits(row.lot.price)}</strong> 크레딧
           <span className="text-muted"> (남은 크레딧 <strong className="tnum text-ink">{credits(row.balance)}</strong>)</span>
         </p>
       )}
@@ -277,29 +298,5 @@ function MyTeamCard({ data, me, myTeam, state, editable, reload }) {
       )}
       {error && <p className="mt-3 text-sm text-accent" role="alert">{error}</p>}
     </Card>
-  );
-}
-
-function MyScores({ data, userId }) {
-  const cupById = new Map(data.cups.map((c) => [c.id, c]));
-  const lotById = new Map(data.lots.map((l) => [l.id, l]));
-  const mine = data.scores.filter((s) => s.user_id === userId);
-  return (
-    <details>
-      <summary className="cursor-pointer text-sm font-semibold text-muted hover:text-ink">내가 준 점수 보기</summary>
-      <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-        {mine.map((s) => {
-          const cup = cupById.get(s.cup_id);
-          const lot = cup && lotById.get(cup.lot_id);
-          const total = s.aroma + s.acidity + s.sweetness + s.body + s.overall;
-          return (
-            <li key={s.cup_id} className="flex items-center justify-between rounded-xl border border-line bg-surface px-3 py-2 text-sm">
-              <span><span className="font-display tnum">{cup?.code}</span> · {lot ? `${lotMark(lot.no)} ${lot.origin}` : data.session.penalty_label}</span>
-              <span className="font-bold tnum">{total}</span>
-            </li>
-          );
-        })}
-      </ul>
-    </details>
   );
 }

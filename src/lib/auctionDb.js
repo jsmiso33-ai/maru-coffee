@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase.js';
 import { friendlyError } from './db.js';
 import { useAuth } from './auth.jsx';
+import { freshCodes } from './auction.js';
 
 function unwrap({ data, error }) {
   if (error) throw new Error(auctionError(error));
@@ -11,18 +12,17 @@ function unwrap({ data, error }) {
 
 function auctionError(error) {
   const msg = error?.message ?? String(error);
-  if (/auction_lots_one_per_team/.test(msg)) return '그 조는 이미 다른 로트를 낙찰받았어요.';
+  if (/auction_lots_one_per_team/.test(msg)) return '그 조는 이미 다른 컵을 낙찰받았어요.';
   if (/auction_bids_lot_id_amount_key/.test(msg)) return '같은 금액의 입찰이 이미 있어요. 화면을 새로고침해 주세요.';
-  if (/auction_lots_session_id_no_key/.test(msg)) return '로트 번호가 겹쳐요.';
-  if (/auction_cups_session_id_code_key/.test(msg)) return '컵 코드가 겹쳐요. 다시 만들어 주세요.';
+  if (/auction_lots_session_id_code_key/.test(msg)) return '컵 코드가 겹쳐요. 다시 저장해 주세요.';
+  if (/auction_lot_info_session_id_no_key/.test(msg)) return '로트 번호가 겹쳐요.';
   return friendlyError(error);
 }
 
 const SESSION_FIELDS = [
-  'title', 'held_on', 'budget', 'start_price', 'bid_step', 'bonus_divisor',
-  'sim_lots', 'sim_seconds', 'penalty_label', 'penalty_price',
+  'title', 'held_on', 'budget', 'start_price', 'bid_step', 'bonus_divisor', 'sim_lots', 'sim_seconds',
 ];
-const LOT_FIELDS = ['no', 'origin', 'farm', 'variety', 'process', 'altitude', 'roast_level', 'roasted_on', 'note'];
+const INFO_FIELDS = ['no', 'origin', 'farm', 'variety', 'process', 'altitude', 'roast_level', 'roasted_on', 'note', 'retail_100g'];
 
 const blank = (v) => (v === '' || v === undefined ? null : v);
 const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => k in obj).map((k) => [k, blank(obj[k])]));
@@ -45,30 +45,28 @@ export async function deleteAuction(id) {
 }
 
 // ───────────────────────── 한 경매의 모든 데이터 ─────────────────────────
-// 숨겨진 것(실제가·컵 연결·남의 점수)은 RLS가 걸러서 보낸다 — 참가자에게는 빈 목록으로 온다.
+// 숨겨진 것(원두 정체·실제가·남의 점수)은 RLS가 걸러서 보낸다 — 참가자에게는 빈 목록으로 온다.
 export async function loadAuction(id) {
   const q = (table) => supabase.from(table).select('*').eq('session_id', id);
-  const [session, teams, lots, bids, entries, prices, predictions, cups, scores, scoringCups, cupResults] = await Promise.all([
+  const [session, teams, lots, info, bids, entries, predictions, scores, results] = await Promise.all([
     supabase.from('auction_sessions').select('*').eq('id', id).maybeSingle().then(unwrap),
     q('auction_teams').order('sort').then(unwrap),
-    q('auction_lots').order('no').then(unwrap),
+    q('auction_lots').order('code').then(unwrap),
+    q('auction_lot_info').order('no').then(unwrap),
     q('auction_bids').order('created_at').then(unwrap),
     q('auction_entries').order('created_at').then(unwrap),
-    q('auction_lot_prices').then(unwrap),
     q('auction_predictions').then(unwrap),
-    q('auction_cups').order('code').then(unwrap),
     q('auction_scores').then(unwrap),
-    supabase.rpc('auction_scoring_cups', { p_session: id }).then(unwrap),
-    supabase.rpc('auction_cup_results', { p_session: id }).then(unwrap),
+    supabase.rpc('auction_lot_results', { p_session: id }).then(unwrap),
   ]);
   if (!session) return null;
-  return { session, teams, lots, bids, entries, prices, predictions, cups, scores, scoringCups, cupResults };
+  return { session, teams, lots, info, bids, entries, predictions, scores, results };
 }
 
 // ───────────────────────── 실시간 훅 ─────────────────────────
 const LIVE_TABLES = [
-  'auction_teams', 'auction_lots', 'auction_lot_prices', 'auction_bids', 'auction_entries',
-  'auction_predictions', 'auction_cups', 'auction_scores',
+  'auction_teams', 'auction_lots', 'auction_lot_info', 'auction_bids', 'auction_entries',
+  'auction_predictions', 'auction_scores',
 ];
 const POLL_MS = 8000;
 
@@ -185,30 +183,33 @@ export async function saveTeams(sessionId, teams, removedIds = []) {
   if (fresh.length) unwrap(await supabase.from('auction_teams').insert(fresh));
 }
 
-// lots: [{ id?, no, origin, ..., retail_100g }]
+// lots: [{ id?, code?, prev_no?, no, origin, ..., retail_100g }] — 새 컵에는 겹치지 않는 코드를 붙인다
 export async function saveLots(sessionId, lots, removedIds = []) {
   if (removedIds.length) unwrap(await supabase.from('auction_lots').delete().in('id', removedIds));
   // 번호를 서로 바꿀 때 unique(session_id, no)에 걸리지 않게, 번호가 바뀌는 로트만 먼저 임시 번호로 비켜 둔다
   const moving = lots.filter((l) => l.id && l.prev_no != null && l.prev_no !== l.no);
   for (const [i, l] of moving.entries()) {
-    unwrap(await supabase.from('auction_lots').update({ no: 30 - i }).eq('id', l.id));
+    unwrap(await supabase.from('auction_lot_info').update({ no: 30 - i }).eq('lot_id', l.id));
   }
-  const saved = [];
+  const taken = lots.filter((l) => l.id && l.code).map((l) => l.code);
+  const codes = freshCodes(taken, lots.filter((l) => !l.id).length);
   for (const lot of lots) {
-    const row = { ...pick(lot, LOT_FIELDS), session_id: sessionId };
-    const q = lot.id
-      ? supabase.from('auction_lots').update(row).eq('id', lot.id)
-      : supabase.from('auction_lots').insert(row);
-    saved.push({ lot: unwrap(await q.select().single()), retail: lot.retail_100g });
+    let lotId = lot.id;
+    if (!lotId) {
+      lotId = unwrap(await supabase.from('auction_lots').insert({ session_id: sessionId, code: codes.shift() }).select('id').single()).id;
+    }
+    const row = { ...pick(lot, INFO_FIELDS), lot_id: lotId, session_id: sessionId };
+    row.retail_100g = row.retail_100g == null ? null : Number(row.retail_100g);
+    unwrap(await supabase.from('auction_lot_info').upsert(row));
   }
-  const priced = saved.filter((s) => s.retail !== '' && s.retail != null);
-  const unpriced = saved.filter((s) => s.retail === '' || s.retail == null);
-  if (priced.length) {
-    unwrap(await supabase.from('auction_lot_prices').upsert(
-      priced.map((s) => ({ lot_id: s.lot.id, session_id: sessionId, retail_100g: Number(s.retail) })),
-    ));
-  }
-  if (unpriced.length) unwrap(await supabase.from('auction_lot_prices').delete().in('lot_id', unpriced.map((s) => s.lot.id)));
+}
+
+// 컵 코드를 모두 새로 뽑는다(시음 전에만). 코드가 서로 겹치지 않게 임시 코드로 한 번 비켜 둔 뒤 바꾼다
+export async function redrawCodes(lots) {
+  const next = freshCodes([], lots.length);
+  const temp = freshCodes([...lots.map((l) => l.code), ...next], lots.length);
+  for (const [i, l] of lots.entries()) unwrap(await supabase.from('auction_lots').update({ code: temp[i] }).eq('id', l.id));
+  for (const [i, l] of lots.entries()) unwrap(await supabase.from('auction_lots').update({ code: next[i] }).eq('id', l.id));
 }
 
 export async function moveEntry(sessionId, userId, teamId) {
@@ -274,19 +275,10 @@ export async function markUnsold(lotIds, firstOrder) {
   }
 }
 
-// ───────────────────────── 운영진: 컵·공개 ─────────────────────────
-export async function replaceCups(sessionId, cups) {
-  unwrap(await supabase.from('auction_cups').delete().eq('session_id', sessionId));
-  if (cups.length) {
-    unwrap(await supabase.from('auction_cups').insert(cups.map((c) => ({
-      session_id: sessionId, code: c.code, kind: c.kind, team_id: c.team_id, lot_id: c.lot_id,
-    }))));
-  }
-}
-
-export async function setPriceRevealed(lotIds, on) {
+// ───────────────────────── 운영진: 공개 ─────────────────────────
+export async function setRevealed(lotIds, on) {
   if (!lotIds.length) return;
-  unwrap(await supabase.from('auction_lots').update({ price_revealed: on }).in('id', lotIds));
+  unwrap(await supabase.from('auction_lots').update({ revealed: on }).in('id', lotIds));
 }
 
 // ───────────────────────── 참가자 ─────────────────────────
@@ -304,7 +296,7 @@ export async function savePrediction(sessionId, teamId, ranking) {
     .upsert({ session_id: sessionId, team_id: teamId, ranking }, { onConflict: 'session_id,team_id' }));
 }
 
-export async function saveScore(cupId, userId, values) {
+export async function saveScore(sessionId, lotId, userId, values) {
   unwrap(await supabase.from('auction_scores')
-    .upsert({ cup_id: cupId, user_id: userId, ...values }, { onConflict: 'cup_id,user_id' }));
+    .upsert({ session_id: sessionId, lot_id: lotId, user_id: userId, ...values }, { onConflict: 'lot_id,user_id' }));
 }
