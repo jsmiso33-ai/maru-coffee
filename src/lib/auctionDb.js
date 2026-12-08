@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase.js';
 import { friendlyError } from './db.js';
 import { useAuth } from './auth.jsx';
-import { freshCodes } from './auction.js';
 
 function unwrap({ data, error }) {
   if (error) throw new Error(auctionError(error));
@@ -14,7 +13,7 @@ function auctionError(error) {
   const msg = error?.message ?? String(error);
   if (/auction_lots_one_per_team/.test(msg)) return '그 조는 이미 다른 컵을 낙찰받았어요.';
   if (/auction_bids_lot_id_amount_key/.test(msg)) return '같은 금액의 입찰이 이미 있어요. 화면을 새로고침해 주세요.';
-  if (/auction_lots_session_id_code_key/.test(msg)) return '컵 코드가 겹쳐요. 다시 저장해 주세요.';
+  if (/auction_lots_session_id_code_key/.test(msg)) return '컵 번호가 겹쳐요. 다시 저장해 주세요.';
   if (/auction_lot_info_session_id_no_key/.test(msg)) return '로트 번호가 겹쳐요.';
   return friendlyError(error);
 }
@@ -183,33 +182,27 @@ export async function saveTeams(sessionId, teams, removedIds = []) {
   if (fresh.length) unwrap(await supabase.from('auction_teams').insert(fresh));
 }
 
-// lots: [{ id?, code?, prev_no?, no, origin, ..., retail_100g }] — 새 컵에는 겹치지 않는 코드를 붙인다
+// lots: [{ id?, prev_no?, no, origin, ..., retail_100g }] — 컵 번호(code)는 진행자가 놓는 순서(no) 그대로
 export async function saveLots(sessionId, lots, removedIds = []) {
   if (removedIds.length) unwrap(await supabase.from('auction_lots').delete().in('id', removedIds));
-  // 번호를 서로 바꿀 때 unique(session_id, no)에 걸리지 않게, 번호가 바뀌는 로트만 먼저 임시 번호로 비켜 둔다
+  // 번호를 서로 바꿀 때 unique에 걸리지 않게, 번호가 바뀌는 컵만 먼저 임시 번호로 비켜 둔다
   const moving = lots.filter((l) => l.id && l.prev_no != null && l.prev_no !== l.no);
   for (const [i, l] of moving.entries()) {
     unwrap(await supabase.from('auction_lot_info').update({ no: 30 - i }).eq('lot_id', l.id));
+    unwrap(await supabase.from('auction_lots').update({ code: String(900 + i) }).eq('id', l.id));
   }
-  const taken = lots.filter((l) => l.id && l.code).map((l) => l.code);
-  const codes = freshCodes(taken, lots.filter((l) => !l.id).length);
   for (const lot of lots) {
+    const code = String(lot.no);
     let lotId = lot.id;
-    if (!lotId) {
-      lotId = unwrap(await supabase.from('auction_lots').insert({ session_id: sessionId, code: codes.shift() }).select('id').single()).id;
+    if (lotId) {
+      if (lot.code !== code) unwrap(await supabase.from('auction_lots').update({ code }).eq('id', lotId));
+    } else {
+      lotId = unwrap(await supabase.from('auction_lots').insert({ session_id: sessionId, code }).select('id').single()).id;
     }
     const row = { ...pick(lot, INFO_FIELDS), lot_id: lotId, session_id: sessionId };
     row.retail_100g = row.retail_100g == null ? null : Number(row.retail_100g);
     unwrap(await supabase.from('auction_lot_info').upsert(row));
   }
-}
-
-// 컵 코드를 모두 새로 뽑는다(시음 전에만). 코드가 서로 겹치지 않게 임시 코드로 한 번 비켜 둔 뒤 바꾼다
-export async function redrawCodes(lots) {
-  const next = freshCodes([], lots.length);
-  const temp = freshCodes([...lots.map((l) => l.code), ...next], lots.length);
-  for (const [i, l] of lots.entries()) unwrap(await supabase.from('auction_lots').update({ code: temp[i] }).eq('id', l.id));
-  for (const [i, l] of lots.entries()) unwrap(await supabase.from('auction_lots').update({ code: next[i] }).eq('id', l.id));
 }
 
 export async function moveEntry(sessionId, userId, teamId) {

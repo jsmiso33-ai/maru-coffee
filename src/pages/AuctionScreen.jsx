@@ -112,7 +112,7 @@ function TastingScreen({ data }) {
       {codes.length > 0 && (
         <div className="flex flex-wrap gap-5">
           {codes.map((c) => (
-            <span key={c.id} className="rounded-3xl border border-line bg-surface px-10 py-6 font-display text-7xl tnum shadow-[var(--shadow-card)]">{c.code}</span>
+            <span key={c.id} className="rounded-3xl border border-line bg-surface px-10 py-6 font-display text-7xl tnum shadow-[var(--shadow-card)]">{c.code}<span className="ml-1 font-sans text-3xl font-semibold text-muted">번</span></span>
           ))}
         </div>
       )}

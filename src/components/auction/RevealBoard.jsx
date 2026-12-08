@@ -8,7 +8,7 @@ import { computeResults, credits, won } from '../../lib/auction.js';
 export default function RevealBoard({ data, big = false, adminView = false }) {
   const { session, teams, lots, info, results, predictions } = data;
   const res = computeResults({ session, teams, lots, info, results, predictions });
-  const rows = [...res.lotRows].sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || a.lot.code.localeCompare(b.lot.code));
+  const rows = [...res.lotRows].sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || Number(a.lot.code) - Number(b.lot.code));
   const revealedCount = lots.filter((l) => l.revealed).length;
   const unsoldTop = rows.slice(0, 2).findIndex((r) => r.lot.status === 'unsold' && r.score != null);
   const showAwards = session.awards_revealed || adminView;
@@ -49,7 +49,7 @@ export default function RevealBoard({ data, big = false, adminView = false }) {
             {rows.map((r, i) => (
               <tr key={r.lot.id} className={cx('border-b border-line last:border-0', r.lot.status === 'unsold' && 'bg-accent-soft/60')}>
                 <td className="px-4 py-3 font-display tnum">{r.score == null ? '—' : rows.filter((o) => o.score != null && o.score > r.score).length + 1}</td>
-                <td className="px-3 py-3 font-display tnum">{r.lot.code}</td>
+                <td className="px-3 py-3 font-display tnum">{r.lot.code}번</td>
                 <td className="px-3 py-3 text-right">
                   <span className={cx('font-display tnum', big ? 'text-3xl' : 'text-lg')}>{r.score ?? '—'}</span>
                   {r.result && <span className="block text-xs text-muted">{r.result.raters}명</span>}

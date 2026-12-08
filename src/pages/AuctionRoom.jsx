@@ -149,7 +149,7 @@ function MyScores({ lots, myScores, results }) {
       <ul className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {rows.map((lot) => (
           <li key={lot.id} className="flex items-baseline justify-between rounded-xl border border-line bg-surface px-3 py-2 text-sm">
-            <span className="font-display text-lg tnum">{lot.code}</span>
+            <span className="font-display text-lg tnum">{lot.code}번</span>
             <span className="tnum">
               <strong>{scoreTotal(myScores.get(lot.id)) ?? '—'}</strong>
               {results && <span className="text-muted"> / 평균 {avg.get(lot.id) ?? '—'}</span>}

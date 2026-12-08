@@ -11,8 +11,8 @@
 
 export const PHASES = [
   { key: 'setup', label: '준비', desc: '운영진이 원두와 조를 준비하고 있어요.' },
-  { key: 'tasting', label: '시음', desc: '원두 정체는 비밀이에요. 컵 코드만 보고 모든 컵을 맛보고 채점한 뒤, 조별로 실제 가격 순위를 예측해요.' },
-  { key: 'auction', label: '경매', desc: '컵 코드로 경매해요. 조당 정확히 1개, 시작가에 아무도 안 부르면 그 컵은 사라져요.' },
+  { key: 'tasting', label: '시음', desc: '원두 정체는 비밀이에요. 컵 번호만 보고 모든 컵을 맛보고 채점한 뒤, 조별로 실제 가격 순위를 예측해요.' },
+  { key: 'auction', label: '경매', desc: '컵 번호로 경매해요. 조당 정확히 1개, 시작가에 아무도 안 부르면 그 컵은 사라져요.' },
   { key: 'reveal', label: '공개', desc: '평균 점수와 낙찰가를 놓고, 컵마다 원두 정체와 실제 가격을 하나씩 엽니다.' },
 ];
 
@@ -49,15 +49,15 @@ export function scoreTotal(s) {
   return s ? SCORE_ITEMS.reduce((sum, i) => sum + s[i.key], 0) : null;
 }
 
-// 운영 콘솔의 "예시 7종 채우기" — 룰 문서의 예시 구성. 농장·고도 등은 실제 원두에 맞게 채운다.
+// 운영 콘솔의 "원두 7종으로 채우기" — 12/11 행사 원두. 순서(=컵 번호)는 채운 뒤 진행자가 섞는다.
 export const EXAMPLE_LOTS = [
-  { origin: '브라질', process: '내추럴' },
-  { origin: '콜롬비아', process: '워시드' },
-  { origin: '에티오피아 예가체프' },
-  { origin: '과테말라 안티구아' },
-  { origin: '코스타리카', process: '허니' },
-  { origin: '케냐', variety: 'SL28' },
-  { origin: '파나마', variety: '게이샤' },
+  { origin: '에티오피아', process: '내추럴' },
+  { origin: '과테말라', variety: '게이샤', process: '워시드' },
+  { origin: '과테말라', variety: '모카', process: '워시드' },
+  { origin: '코스타리카', variety: 'SL28', process: '워시드' },
+  { origin: '파나마', variety: '게이샤', process: '내추럴' },
+  { origin: '코스타리카', variety: '게이샤' },
+  { origin: '블렌드' },
 ];
 
 export const LOT_FIELDS = [
@@ -92,7 +92,7 @@ export function round1(n) {
   return Math.round(n * 10) / 10;
 }
 
-export const byCode = (a, b) => String(a.code).localeCompare(String(b.code));
+export const byCode = (a, b) => Number(a.code) - Number(b.code) || String(a.code).localeCompare(String(b.code));
 const byOpened = (a, b) => (a.opened_order ?? 99) - (b.opened_order ?? 99) || byCode(a, b);
 const bySort = (a, b) => (a.sort ?? 0) - (b.sort ?? 0) || String(a.name).localeCompare(String(b.name), 'ko');
 
@@ -193,33 +193,7 @@ export function secondsLeft(endsAt, offsetMs = 0, now = Date.now()) {
   return Math.max(0, Math.ceil((Date.parse(endsAt) - (now + offsetMs)) / 1000));
 }
 
-// ───────────────────────── 컵 코드 ─────────────────────────
-
-export function shuffle(list, rng = Math.random) {
-  const a = [...list];
-  for (let i = a.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(rng() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-
-// 이미 쓴 코드(taken)와 겹치지 않는 세 자리 코드 n개. 가능하면 첫 자리도 서로 달라서 헷갈리지 않게
-export function freshCodes(taken, n, rng = Math.random) {
-  const used = new Set(taken);
-  const usedFirst = new Set([...used].map((c) => String(c)[0]));
-  const freeFirsts = shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9].filter((d) => !usedFirst.has(String(d))), rng);
-  const out = [];
-  for (let guard = 0; out.length < n && guard < 20000; guard += 1) {
-    const first = freeFirsts.length ? freeFirsts[0] : 1 + Math.floor(rng() * 9);
-    const code = String(first * 100 + Math.floor(rng() * 100));
-    if (used.has(code)) continue;
-    used.add(code);
-    out.push(code);
-    if (freeFirsts.length) freeFirsts.shift();
-  }
-  return out;
-}
+// ───────────────────────── 시음 순서 ─────────────────────────
 
 // 시음 순서: 사람마다 시작 컵을 다르게 해서 한 방향으로 돈다
 export function tastingOrder(lots, startIndex = 0) {

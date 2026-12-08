@@ -12,11 +12,11 @@ import {
 import RevealBoard from '../components/auction/RevealBoard.jsx';
 import { NotFound } from './NotFound.jsx';
 import {
-  EXAMPLE_LOTS, LOT_FIELDS, PHASES, auctionState, bidError, closeOutcome, credits, lotMark,
+  EXAMPLE_LOTS, LOT_FIELDS, PHASES, auctionState, bidError, closeOutcome, credits,
   minBid, phaseIndex, pickRandom, revealSequence, won,
 } from '../lib/auction.js';
 import {
-  closeLots, deleteAuction, markUnsold, moveEntry, openLots, recordBid, redrawCodes, removeEntry, reopenLots,
+  closeLots, deleteAuction, markUnsold, moveEntry, openLots, recordBid, removeEntry, reopenLots,
   resetLots, restartTimer, saveLots, saveSession, saveTeams, setAwardsRevealed, setPhase, setRevealed,
   undoBid, useAuctionLive, useServerOffset,
 } from '../lib/auctionDb.js';
@@ -331,7 +331,6 @@ function LotsEditor({ data, reload }) {
       setRemoved([]);
     });
   };
-  const redraw = () => run(() => redrawCodes(data.lots));
 
   const priced = lots.map((l) => Number(l.retail_100g)).filter((v) => v > 0);
   const spread = priced.length >= 2 ? Math.max(...priced) / Math.min(...priced) : null;
@@ -339,7 +338,7 @@ function LotsEditor({ data, reload }) {
   return (
     <Card className="space-y-4 p-4 sm:p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h2 className="text-lg font-bold">원두 · 컵 코드 <span className="text-sm font-normal text-muted">{lots.length}개 · 원두당 100g 권장</span></h2>
+        <h2 className="text-lg font-bold">원두 · 컵 번호 <span className="text-sm font-normal text-muted">{lots.length}개 · 원두당 100g 권장</span></h2>
         {spread != null && (
           <p className={cx('text-sm font-semibold tnum', spread >= 3 ? 'text-ok' : 'text-accent')}>
             최고가 ÷ 최저가 = {spread.toFixed(1)}배 {spread >= 3 ? '✓' : '(3배 이상 권장)'}
@@ -347,26 +346,23 @@ function LotsEditor({ data, reload }) {
         )}
       </div>
       <p className="text-sm text-muted">
-        원두 정체와 실제가(원/100g)는 운영진만 볼 수 있어요. 참가자에게는 저장할 때 붙는 세 자리 컵 코드만 보이고, 공개 단계에서 컵마다 하나씩 엽니다.
+        원두 정체와 실제가(원/100g)는 운영진만 볼 수 있어요. 참가자에게는 컵 번호만 보이고, 공개 단계에서 컵마다 하나씩 엽니다. 위에서부터 1번 컵이니, 시음 테이블에 놓을 순서대로 정렬하세요(시음이 시작되면 순서가 잠겨요).
         로스팅일은 행사일 기준 5~14일 사이로 맞추세요.
       </p>
-      {!editable && <Notice>시음이 시작돼 원두를 더하거나 지울 수 없어요. 정보와 실제가는 고칠 수 있어요.</Notice>}
+      {!editable && <Notice>시음이 시작돼 원두를 더하거나 지우거나 순서를 바꿀 수 없어요. 정보와 실제가는 고칠 수 있어요.</Notice>}
       {!lots.length && editable && (
-        <Button variant="outline" onClick={() => EXAMPLE_LOTS.forEach((p) => add(p))}>룰 문서 예시 7종으로 채우기</Button>
+        <Button variant="outline" onClick={() => EXAMPLE_LOTS.forEach((p) => add(p))}>12/11 원두 7종으로 채우기</Button>
       )}
       <ol className="space-y-3">
         {lots.map((lot, i) => (
           <li key={lot.id ?? `new-${i}`} className="rounded-2xl border border-line bg-paper p-3 sm:p-4">
             <div className="mb-3 flex items-center justify-between gap-2">
               <span className="flex items-baseline gap-3">
-                <span className="font-display text-2xl text-accent">{lotMark(i + 1)}</span>
-                {lot.code
-                  ? <span className="text-sm text-muted">컵 코드 <strong className="font-display text-xl text-ink tnum">{lot.code}</strong></span>
-                  : <span className="text-sm text-muted">저장하면 컵 코드가 붙어요</span>}
+                <span className="font-display text-2xl text-accent tnum">{i + 1}<span className="ml-1 font-sans text-sm font-semibold text-muted">번 컵</span></span>
               </span>
               <span className="flex gap-1">
-                <IconBtn label="위로" onClick={() => move(i, -1)} disabled={i === 0}><ArrowUp size={16} /></IconBtn>
-                <IconBtn label="아래로" onClick={() => move(i, 1)} disabled={i === lots.length - 1}><ArrowDown size={16} /></IconBtn>
+                <IconBtn label="위로" onClick={() => move(i, -1)} disabled={!editable || i === 0}><ArrowUp size={16} /></IconBtn>
+                <IconBtn label="아래로" onClick={() => move(i, 1)} disabled={!editable || i === lots.length - 1}><ArrowDown size={16} /></IconBtn>
                 <IconBtn label="삭제" onClick={() => remove(i)} disabled={!editable}><Trash2 size={16} /></IconBtn>
               </span>
             </div>
@@ -396,11 +392,6 @@ function LotsEditor({ data, reload }) {
       <div className="flex flex-wrap items-center gap-2">
         {editable && <Button variant="outline" size="sm" onClick={() => add()}><Plus size={14} /> 원두 추가</Button>}
         <Button size="sm" onClick={save} disabled={busy}>{busy ? '저장 중…' : '원두 저장'}</Button>
-        {editable && data.lots.length > 0 && (
-          <ConfirmButton variant="ghost" size="sm" question="컵 코드를 모두 새로 뽑을까요? 이미 붙인 스티커는 다시 붙여야 해요." onConfirm={redraw} disabled={busy}>
-            <Shuffle size={14} /> 코드 다시 뽑기
-          </ConfirmButton>
-        )}
         <ErrorLine error={error} />
       </div>
     </Card>
@@ -478,16 +469,16 @@ function TastingTab({ data, infoByLot }) {
 
   return (
     <div className="space-y-5">
-      {session.phase === 'setup' && <Notice>시음 단계가 되면 참가자 화면에 채점표가 열려요. 컵 코드표는 지금 뽑아 스티커를 붙여 두세요.</Notice>}
+      {session.phase === 'setup' && <Notice>시음 단계가 되면 참가자 화면에 채점표가 열려요. 컵 번호표를 보고 서버를 1번부터 순서대로 놓아 두세요.</Notice>}
       <Card className="overflow-x-auto p-4 sm:p-5 print:border-0 print:shadow-none">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 print:hidden">
-          <h2 className="text-lg font-bold">컵 코드표 <span className="text-sm font-normal text-muted">운영진만 · 컵에 코드 스티커를 붙일 때</span></h2>
+          <h2 className="text-lg font-bold">컵 번호표 <span className="text-sm font-normal text-muted">진행자만 · 몇 번 컵이 어떤 원두인지</span></h2>
           <Button variant="outline" size="sm" onClick={() => window.print()}><Printer size={14} /> 인쇄</Button>
         </div>
         <table className="w-full min-w-[30rem] text-left text-sm">
           <thead className="border-b border-line text-xs text-muted">
             <tr>
-              <th scope="col" className="py-2 font-semibold">컵 코드</th>
+              <th scope="col" className="py-2 font-semibold">컵 번호</th>
               <th scope="col" className="py-2 font-semibold">원두</th>
               <th scope="col" className="py-2 text-right font-semibold">실제가</th>
               <th scope="col" className="py-2 text-right font-semibold">채점</th>
@@ -500,8 +491,8 @@ function TastingTab({ data, infoByLot }) {
               const r = resultByLot.get(lot.id);
               return (
                 <tr key={lot.id} className="border-b border-line last:border-0">
-                  <td className="py-2.5 font-display text-2xl tnum">{lot.code}</td>
-                  <td className="py-2.5">{info ? `${lotMark(info.no)} ${info.origin}` : '—'}</td>
+                  <td className="py-2.5 font-display text-2xl tnum">{lot.code}번</td>
+                  <td className="py-2.5">{info?.origin ?? '—'}</td>
                   <td className="py-2.5 text-right tnum">{won(info?.retail_100g)}</td>
                   <td className="py-2.5 text-right tnum">{r?.raters ?? 0}명</td>
                   <td className="py-2.5 text-right font-semibold tnum">{r?.score ?? '—'}</td>
@@ -729,7 +720,7 @@ function RevealTab({ data, infoByLot, reload }) {
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="mr-auto text-lg font-bold">정체·실제가 공개 <span className="text-sm font-normal text-muted">평균 점수가 낮은 컵부터</span></h2>
           <Button onClick={() => run(() => setRevealed([nextId], true))} disabled={!reveal || busy || allShown}>
-            <Eye size={16} /> 다음 공개{nextId ? ` — ${lotById.get(nextId).code}` : ''}
+            <Eye size={16} /> 다음 공개{nextId ? ` — ${lotById.get(nextId).code}번` : ''}
           </Button>
           <Button variant="outline" onClick={() => run(() => setRevealed(seq, true))} disabled={!reveal || busy || allShown}>모두 공개</Button>
           <Button variant="ghost" onClick={() => run(() => setRevealed(seq, false))} disabled={busy}><EyeOff size={16} /> 모두 숨기기</Button>
@@ -742,7 +733,7 @@ function RevealTab({ data, infoByLot, reload }) {
               <li key={id} className={cx('flex items-center gap-3 rounded-xl border px-3 py-2 text-sm', lot.revealed ? 'border-ink' : 'border-line', id === nextId && 'ring-2 ring-accent')}>
                 <span className="w-5 text-muted tnum">{i + 1}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="font-semibold"><span className="font-display tnum">{lot.code}</span> · {info?.origin ?? '?'}</span>
+                  <span className="font-semibold"><span className="font-display tnum">{lot.code}번</span> · {info?.origin ?? '?'}</span>
                   <span className="block text-xs text-muted">평균 {scoreOf.get(id) ?? '—'}점</span>
                 </span>
                 <span className="font-semibold tnum">{won(info?.retail_100g)}</span>

@@ -59,7 +59,7 @@ export function LotCard({ lot, info, myScore, teamName, showStatus = true, big =
     <Card className={cx(big ? 'p-6' : 'p-4', className)}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className={cx('font-display leading-none tnum', big ? 'text-6xl' : 'text-4xl')} aria-label={`${lot.code}번 컵`}>{lot.code}</p>
+          <p className={cx('font-display leading-none tnum', big ? 'text-6xl' : 'text-4xl')} aria-label={`${lot.code}번 컵`}>{lot.code}<span className={cx('ml-1 font-sans font-semibold text-muted', big ? 'text-2xl' : 'text-base')}>번 컵</span></p>
           {info
             ? <p className={cx('mt-2 font-bold leading-snug tracking-[-0.02em]', big ? 'text-2xl' : 'text-base')}>{info.origin}</p>
             : <p className={cx('mt-2 text-muted', big ? 'text-lg' : 'text-xs')}>원두 정체는 공개 때</p>}
@@ -217,7 +217,7 @@ export function TeamBoard({ state, entries, myTeamId, finished = false, big = fa
               <td className="px-3 py-3 align-top sm:px-4">
                 {lot ? (
                   <span className="font-semibold">
-                    <span className="font-display tnum">{lot.code}</span>
+                    <span className="font-display tnum">{lot.code}번</span>
                     {infoByLot?.get(lot.id) && <span className="font-normal text-muted"> {infoByLot.get(lot.id).origin}</span>}
                     <span className="tnum text-muted"> · {credits(lot.price)}</span>
                   </span>
@@ -253,7 +253,7 @@ export function ClosedLots({ state, big = false, infoByLot }) {
             )}
           >
             {lot.status === 'sold' && <Gavel size={big ? 18 : 14} aria-hidden />}
-            <span className="font-display font-semibold tnum">{lot.code}</span>
+            <span className="font-display font-semibold tnum">{lot.code}번</span>
             {infoByLot?.get(lot.id) && <span>{infoByLot.get(lot.id).origin}</span>}
             {lot.status === 'sold' ? <span className="tnum">· {teamName(lot.winner_team_id)} {credits(lot.price)}</span> : <span className="sr-only">유찰</span>}
           </li>

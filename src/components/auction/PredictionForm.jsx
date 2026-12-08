@@ -56,7 +56,7 @@ export default function PredictionForm({ session, lots, saved, entries, teamId, 
                 {i + 1}위
               </span>
               <span className="min-w-0 flex-1">
-                <span className="font-display text-xl tnum">{lot.code}</span>
+                <span className="font-display text-xl tnum">{lot.code}번 컵</span>
                 <span className="block text-xs text-muted tnum">{mine ? `내 점수 ${scoreTotal(mine)}` : '아직 채점 안 함'}</span>
               </span>
               {!locked && (

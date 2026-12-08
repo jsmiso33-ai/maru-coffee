@@ -43,7 +43,7 @@ export default function ScoreSheet({ sessionId, lots, scores, userId, startIndex
         </p>
         <ScoreAnchors />
       </Card>
-      {!order.length && <p className="text-sm text-muted">컵이 준비되면 여기에 코드가 나타나요.</p>}
+      {!order.length && <p className="text-sm text-muted">컵이 준비되면 여기에 컵 번호가 나타나요.</p>}
       <div className="grid gap-4 md:grid-cols-2">
         {order.map((lot) => (
           <CupScoreCard
@@ -91,7 +91,7 @@ function CupScoreCard({ sessionId, lot, saved, userId, locked, onSaved }) {
   return (
     <Card className={cx('p-4 sm:p-5', saved && !dirty && 'border-ok/50')}>
       <div className="flex items-start justify-between gap-3">
-        <h3 className="font-display text-4xl leading-none tnum" aria-label={`${lot.code}번 컵`}>{lot.code}</h3>
+        <h3 className="font-display text-4xl leading-none tnum" aria-label={`${lot.code}번 컵`}>{lot.code}<span className="ml-1 font-sans text-base font-semibold text-muted">번 컵</span></h3>
         <p className="text-right">
           <span className="font-display text-3xl tnum">{locked && !saved ? '—' : total}</span><span className="text-sm text-muted">/100</span>
           <span className="block text-xs font-semibold">{status}</span>
