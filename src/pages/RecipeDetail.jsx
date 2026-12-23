@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ArrowLeft, Minus, Pencil, Plus, Trash2 } from 'lucide-react';
-import { findStandardRecipe } from '../data/recipes.js';
+import { ArrowLeft, ExternalLink, Minus, Pencil, Plus, Trash2 } from 'lucide-react';
+import { findFamousRecipe } from '../data/recipes.js';
 import { deleteRecipe, getRecipe, useAsync } from '../lib/db.js';
 import { useAuth } from '../lib/auth.jsx';
 import { Avatar, Button, Card, Notice, Spinner } from '../components/ui.jsx';
@@ -9,19 +9,19 @@ import BrewTimer from '../components/BrewTimer.jsx';
 import { formatDuration, mmss, ratioOf, round1 } from '../lib/format.js';
 import { NotFound } from './NotFound.jsx';
 
-export default function RecipeDetail({ standard = false }) {
+export default function RecipeDetail({ famous = false }) {
   const { id } = useParams();
   const { data, loading, error } = useAsync(
-    () => (standard ? Promise.resolve(findStandardRecipe(id)) : getRecipe(id)),
-    [id, standard],
+    () => (famous ? Promise.resolve(findFamousRecipe(id)) : getRecipe(id)),
+    [id, famous],
   );
   if (loading) return <Spinner />;
   if (error) return <Notice tone="accent">{error}</Notice>;
   if (!data) return <NotFound what="레시피" />;
-  return <RecipeView recipe={data} standard={standard} key={data.id} />;
+  return <RecipeView recipe={data} famous={famous} key={data.id} />;
 }
 
-function RecipeView({ recipe, standard }) {
+function RecipeView({ recipe, famous }) {
   const navigate = useNavigate();
   const { user, isAdmin } = useAuth();
   const baseDose = Number(recipe.dose_g);
@@ -34,13 +34,14 @@ function RecipeView({ recipe, standard }) {
 
   const k = dose / baseDose;
   const water = Math.round(Number(recipe.water_g) * k);
+  const bypass = recipe.bypass_g ? Math.round(recipe.bypass_g * k) : null;
   const steps = useMemo(
     () => (recipe.steps || []).map((s) => ({ ...s, target: s.target != null ? Math.round(s.target * k) : null })),
     [recipe.steps, k],
   );
 
-  const isOwner = !standard && user && recipe.user_id === user.id;
-  const canDelete = !standard && (isOwner || isAdmin);
+  const isOwner = !famous && user && recipe.user_id === user.id;
+  const canDelete = !famous && (isOwner || isAdmin);
   const step = baseDose >= 50 ? 10 : 1;
 
   const remove = async () => {
@@ -54,7 +55,7 @@ function RecipeView({ recipe, standard }) {
 
   return (
     <article className="mx-auto max-w-5xl">
-      <Link to={standard ? '/recipes' : '/recipes?tab=members'} className="mb-6 inline-flex items-center gap-1 text-sm font-semibold text-muted hover:text-ink">
+      <Link to={famous ? '/recipes' : '/recipes?tab=members'} className="mb-6 inline-flex items-center gap-1 text-sm font-semibold text-muted hover:text-ink">
         <ArrowLeft size={16} /> 레시피
       </Link>
 
@@ -62,14 +63,19 @@ function RecipeView({ recipe, standard }) {
         <div>
           <span className="rounded-full bg-sunken px-2.5 py-0.5 text-xs font-semibold text-ink-soft">{recipe.method}</span>
           <h1 className="mt-3 text-3xl font-bold leading-tight tracking-tight sm:text-4xl">{recipe.title}</h1>
-          {standard ? (
-            <p className="mt-2 text-sm text-muted">MARU 표준{recipe.credit ? ` · 참고: ${recipe.credit}` : ''}</p>
+          {famous ? (
+            <p className="mt-2 text-sm text-ink-soft">{recipe.by}</p>
           ) : (
             <p className="mt-3 flex items-center gap-2 text-sm text-ink-soft">
               <Avatar name={recipe.author_name} src={recipe.author_avatar} size={24} /> {recipe.author_name}
             </p>
           )}
           {recipe.memo && <p className="mt-5 whitespace-pre-line leading-relaxed text-ink-soft">{recipe.memo}</p>}
+          {recipe.source && (
+            <a href={recipe.source.url} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 py-1 text-sm font-semibold text-accent hover:underline">
+              원문 보기 · {recipe.source.label} <ExternalLink size={14} className="shrink-0" />
+            </a>
+          )}
           {recipe.bean_hint && <p className="mt-3 text-sm text-muted">추천 원두 · {recipe.bean_hint}</p>}
 
           <Card className="mt-6 p-5">
@@ -99,6 +105,7 @@ function RecipeView({ recipe, standard }) {
             <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 border-t border-line pt-5 sm:grid-cols-3">
               {[
                 [recipe.yieldLabel || '물', `${water}g`],
+                ...(bypass ? [['나중에 섞는 물', `${bypass}g`]] : []),
                 ['비율', `1:${ratioOf(recipe.dose_g, recipe.water_g)}`],
                 ['물 온도', recipe.water_temp != null ? `${recipe.water_temp}°C` : '—'],
                 ['분쇄도', recipe.grind || '—'],

@@ -5,7 +5,7 @@ import { CLUB } from '../lib/config.js';
 import { listActivities, listNotes, useAsync } from '../lib/db.js';
 import { useAuth } from '../lib/auth.jsx';
 import { DDay } from '../components/ActivityBits.jsx';
-import { STANDARD_RECIPES } from '../data/recipes.js';
+import { FAMOUS_RECIPES } from '../data/recipes.js';
 import { Button, Card, FlavorChip, Notice, Spinner } from '../components/ui.jsx';
 import NoteCard from '../components/NoteCard.jsx';
 import { TourBar } from '../components/TourBits.jsx';
@@ -16,8 +16,8 @@ import { COFFEE_ORIGINS, matchOrigin } from '../data/origins.js';
 // 지도(d3-geo)는 홈 첫 화면 번들에서 빼고 따로 받는다
 const WorldMap = lazy(() => import('../components/WorldMap.jsx'));
 
-// 표지 사진 카드가 여는 표준 레시피
-const featureRecipe = STANDARD_RECIPES[0];
+// 표지 사진 카드가 여는 레시피
+const featureRecipe = FAMOUS_RECIPES[0];
 
 export default function Home() {
   const { data: notes, loading, error, reload } = useAsync(listNotes, []);
@@ -34,10 +34,10 @@ export default function Home() {
             <Button to="/cafes" variant="outline"><MapPin size={17} /> 카페 지도</Button>
           </div>
         </div>
-        <Link to={`/recipes/std/${featureRecipe.id}`} className="cover-photo" aria-label={`${featureRecipe.title} 레시피 보기`}>
+        <Link to={`/recipes/std/${featureRecipe.id}`} className="cover-photo" aria-label={`${featureRecipe.title} 보기`}>
           <img src={brewPhoto} width="1260" height="840" alt="" fetchPriority="high" />
           <div className="photo-caption">
-            <span><small><BookOpen size={13} /> 표준 레시피</small><b>{featureRecipe.title}</b></span>
+            <span><small><BookOpen size={13} /> 유명 레시피</small><b>{featureRecipe.title}</b></span>
             <span className="photo-open"><ArrowUpRight size={20} /></span>
           </div>
         </Link>

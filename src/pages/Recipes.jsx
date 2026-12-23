@@ -1,6 +1,6 @@
 import { Link, useSearchParams } from 'react-router';
 import { Plus } from 'lucide-react';
-import { STANDARD_RECIPES } from '../data/recipes.js';
+import { FAMOUS_RECIPES, RECIPE_REGIONS } from '../data/recipes.js';
 import { listRecipes, useAsync } from '../lib/db.js';
 import { isConfigured } from '../lib/supabase.js';
 import { Avatar, Button, Card, Notice, PageHeader, Segmented, Spinner } from '../components/ui.jsx';
@@ -8,7 +8,7 @@ import { formatDuration, ratioOf } from '../lib/format.js';
 
 export default function Recipes() {
   const [params, setParams] = useSearchParams();
-  const tab = params.get('tab') === 'members' ? 'members' : 'standard';
+  const tab = params.get('tab') === 'members' ? 'members' : 'famous';
 
   return (
     <>
@@ -16,7 +16,7 @@ export default function Recipes() {
         eyebrow="Recipes" title="브루잉 레시피"
         action={<Button to="/recipes/new"><Plus size={18} /> 레시피 공유</Button>}
       >
-        MARU 표준 레시피와 부원들의 레시피예요.
+        유명 바리스타와 로스터리, 그리고 부원들의 레시피예요.
       </PageHeader>
 
       <div className="mb-6">
@@ -24,12 +24,19 @@ export default function Recipes() {
           label="레시피 종류"
           value={tab}
           onChange={(v) => setParams(v === 'members' ? { tab: v } : {}, { replace: true })}
-          options={[{ value: 'standard', label: 'MARU 표준' }, { value: 'members', label: '부원 레시피' }]}
+          options={[{ value: 'famous', label: '유명 레시피' }, { value: 'members', label: '부원 레시피' }]}
         />
       </div>
 
-      {tab === 'standard' ? (
-        <RecipeGrid recipes={STANDARD_RECIPES} hrefOf={(r) => `/recipes/std/${r.id}`} />
+      {tab === 'famous' ? (
+        <div className="space-y-10">
+          {RECIPE_REGIONS.map(({ key, label }) => (
+            <section key={key}>
+              <h2 className="mb-4 text-xl font-bold tracking-tight">{label}</h2>
+              <RecipeGrid recipes={FAMOUS_RECIPES.filter((r) => r.region === key)} hrefOf={(r) => `/recipes/std/${r.id}`} />
+            </section>
+          ))}
+        </div>
       ) : (
         <MemberRecipes />
       )}
@@ -67,7 +74,7 @@ function RecipeGrid({ recipes, hrefOf, showAuthor }) {
             <span className="text-xs text-muted tnum">{formatDuration(r.total_time_s)}</span>
           </div>
           <h3 className="mt-3 text-lg font-bold leading-snug group-hover:text-accent">{r.title}</h3>
-          {r.memo && <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-muted">{r.memo}</p>}
+          {r.by ? <p className="mb-4 mt-1.5 text-sm leading-relaxed text-muted">{r.by}</p> : r.memo && <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-muted">{r.memo}</p>}
           <dl className="mt-auto grid grid-cols-4 gap-2 border-t border-line pt-4 text-center">
             {[
               ['원두', `${Number(r.dose_g)}g`],

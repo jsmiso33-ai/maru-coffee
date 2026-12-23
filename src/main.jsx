@@ -89,7 +89,7 @@ createRoot(document.getElementById('root')).render(
             <Route path="me" element={<MyProfile />} />
             <Route path="recipes" element={<Recipes />} />
             <Route path="recipes/new" element={<RecipeForm />} />
-            <Route path="recipes/std/:id" element={<RecipeDetail standard />} />
+            <Route path="recipes/std/:id" element={<RecipeDetail famous />} />
             <Route path="recipes/:id" element={<RecipeDetail />} />
             <Route path="recipes/:id/edit" element={<RecipeForm />} />
             {/* 계산기·타이머 탭은 없앴다 — 예전 링크·앱 바로가기는 레시피로 */}

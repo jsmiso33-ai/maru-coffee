@@ -10,7 +10,7 @@ export const BREW_METHODS = ['V60', '오리가미', '오레아', 'UFO', '하리�
 export function methodOption(value) {
   return value && !BREW_METHODS.includes(value) ? '기타' : value;
 }
-// 레시피는 침출식·대용량도 있어서 따로 (표준 레시피의 칼리타·케멕스·프렌치프레스·콜드브루 포함)
+// 레시피는 침출식·대용량도 있어서 따로 (칼리타·케멕스·프렌치프레스·콜드브루 포함)
 export const RECIPE_METHODS = ['V60', '칼리타', '케멕스', '오리가미', '오레아', 'UFO', '하리오 스위치', '에어로프레스', '프렌치프레스', '에스프레소', '콜드브루'];
 // 산지 입력 자동완성: 지도에 있는 커피 산지 + 블렌드
 export const ORIGINS = [...COFFEE_ORIGINS.map((o) => o.name), '블렌드'];

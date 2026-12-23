@@ -152,7 +152,7 @@ function PreviewInfo() {
         <Eye size={15} /> 미리보기
       </button>
       <div id="preview-info" hidden={!open} className="preview-info">
-        샘플 노트를 둘러볼 수 있어요. 표준 레시피와 레시피 타이머는 바로 사용할 수 있어요.
+        샘플 노트를 둘러볼 수 있어요. 유명 레시피와 레시피 타이머는 바로 사용할 수 있어요.
       </div>
     </div>
   );
@@ -231,7 +231,7 @@ function OfflineNotice() {
   return (
     <div className="site-width pt-4" role="status">
       <Notice icon={WifiOff}>
-        <strong className="font-semibold">오프라인</strong> — 노트·활동은 연결되면 다시 불러와요. 표준 레시피와 레시피 타이머는 그대로 쓸 수 있어요.
+        <strong className="font-semibold">오프라인</strong> — 노트·활동은 연결되면 다시 불러와요. 유명 레시피와 레시피 타이머는 그대로 쓸 수 있어요.
       </Notice>
     </div>
   );

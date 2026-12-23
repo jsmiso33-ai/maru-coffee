@@ -1,6 +1,6 @@
 /* MARU 서비스 워커 — tools/postbuild.mjs가 __VERSION__·__PRECACHE__를 채워 dist/sw.js로 만든다.
  *
- * · 앱 껍데기(HTML·JS·CSS·아이콘)는 설치 때 미리 받아 둔다 → 오프라인에서도 계산기·타이머·표준 레시피가 열린다.
+ * · 앱 껍데기(HTML·JS·CSS·아이콘)는 설치 때 미리 받아 둔다 → 오프라인에서도 계산기·타이머·유명 레시피가 열린다.
  * · 페이지 이동: 항상 index.html을 네트워크 우선으로, 오프라인이면 저장해 둔 index.html (SPA라 어느 경로든 같은 HTML).
  * · 해시가 붙은 /assets/ 파일: 캐시 우선 (내용이 바뀌면 파일 이름이 바뀐다).
  * · 웹폰트(jsDelivr·Google Fonts): 캐시에서 바로 주고 뒤에서 갱신.
