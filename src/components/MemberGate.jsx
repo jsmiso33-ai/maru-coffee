@@ -1,5 +1,6 @@
 import { Lock, UserRoundX } from 'lucide-react';
 import { useAuth } from '../lib/auth.jsx';
+import { isKakaoTalk } from '../lib/pwa.js';
 import { isConfigured } from '../lib/supabase.js';
 import { Button, Card, Spinner } from './ui.jsx';
 import { GoogleMark } from './Layout.jsx';
@@ -22,7 +23,7 @@ export default function MemberGate({ children, admin = false, what = '글을 쓰
   if (!user) {
     return (
       <GateCard icon={Lock} title={`${what} 로그인이 필요해요`}>
-        구글 계정으로 로그인하면 바로 쓸 수 있어요.
+        {isKakaoTalk() ? '카카오톡 안에서는 구글 로그인이 막혀 있어요. 누르면 인터넷 브라우저로 열려요.' : '구글 계정으로 로그인하면 바로 쓸 수 있어요.'}
         <div className="mt-5">
           <Button variant="outline" onClick={signIn}><GoogleMark /> 구글로 로그인</Button>
         </div>

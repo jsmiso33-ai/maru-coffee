@@ -8,6 +8,7 @@ import { DDay } from '../components/ActivityBits.jsx';
 import { STANDARD_RECIPES } from '../data/recipes.js';
 import { Button, Card, FlavorChip, Notice, Spinner } from '../components/ui.jsx';
 import NoteCard from '../components/NoteCard.jsx';
+import { TourBar } from '../components/TourBits.jsx';
 import { formatClock, formatDay, todayKey } from '../lib/format.js';
 import brewPhoto from '../assets/hand-drip.webp';
 import { COFFEE_ORIGINS, matchOrigin } from '../data/origins.js';
@@ -43,6 +44,7 @@ export default function Home() {
       </section>
 
       <NextActivity />
+      <TourBar hideEmpty />
 
       <section>
         <SectionHead title="최근 테이스팅 노트" to="/notes" link="노트 전체 보기" />

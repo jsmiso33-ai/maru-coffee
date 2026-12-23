@@ -6,6 +6,7 @@ import { listCafes, useAsync } from '../lib/db.js';
 import { isConfigured } from '../lib/supabase.js';
 import { CAFE_REGIONS, CAFE_TAGS } from '../data/cafes.js';
 import NaverMapButton from '../components/NaverMapButton.jsx';
+import { TourBar } from '../components/TourBits.jsx';
 import { Avatar, Button, Card, Notice, PageHeader, Spinner, cx, PillSelect } from '../components/ui.jsx';
 
 // Leaflet(지도 라이브러리)은 이 탭에서만 받는다
@@ -75,6 +76,8 @@ export default function Cafes() {
       </PageHeader>
 
       {!isConfigured && <Notice>Supabase가 연결되면 부원들이 기록한 카페가 지도에 모여요.</Notice>}
+
+      {isConfigured && <TourBar className="mb-4" />}
 
       {/* 지역·특징: 둥근 드롭다운 두 개 (지도 위) */}
       <div className="mb-4 flex items-center gap-2">

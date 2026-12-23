@@ -48,6 +48,15 @@ export function isInAppBrowser() {
   return /kakaotalk|instagram|naver|line\/|fban|fbav/i.test(window.navigator.userAgent);
 }
 
+// 구글이 카카오톡 안 브라우저의 로그인을 막아서, 로그인할 때는 휴대폰 기본 브라우저로 같은 주소를 연다
+export function isKakaoTalk() {
+  return /kakaotalk/i.test(window.navigator.userAgent);
+}
+
+export function openInDefaultBrowser() {
+  window.location.href = `kakaotalk://web/openExternal?url=${encodeURIComponent(window.location.href)}`;
+}
+
 export function useInstall() {
   const prompt = useSyncExternalStore(subscribe, () => deferredPrompt, () => null);
   const [standalone, setStandalone] = useState(() => isStandalone());

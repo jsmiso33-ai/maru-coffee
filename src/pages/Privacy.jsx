@@ -1,7 +1,7 @@
 import { CLUB } from '../lib/config.js';
 import { PageHeader } from '../components/ui.jsx';
 
-const UPDATED = '2026-11-20';
+const UPDATED = '2026-12-23';
 
 export default function Privacy() {
   const contact = CLUB.contact
@@ -29,6 +29,7 @@ export default function Privacy() {
           <h2>2. 직접 올리는 정보</h2>
           <p className="mb-2">갤러리에는 운영진이 선정한 사진과 설명을 게시합니다. 모든 방문자가 볼 수 있으며, 사진 삭제는 운영진에게 요청할 수 있습니다.</p>
           <p>부원이 작성한 테이스팅 노트와 레시피는 작성자 이름·사진과 함께 <strong className="font-semibold text-ink">사이트 방문자 누구나 볼 수 있습니다.</strong> 공개되면 곤란한 내용은 적지 말아 주세요.</p>
+          <p className="mt-2">카페 투어에서 고른 갈 수 있는 날과 참여 여부는 이름·사진과 함께 로그인한 사람에게만 보입니다.</p>
         </section>
 
         <section>

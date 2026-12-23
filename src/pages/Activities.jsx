@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Navigate, useSearchParams } from 'react-router';
 import { Plus } from 'lucide-react';
 import { listActivities, useAsync } from '../lib/db.js';
 import { useAuth } from '../lib/auth.jsx';
@@ -41,6 +41,9 @@ export default function Activities() {
   }
   const past = activities.filter((a) => a.held_on < today); // 이미 최신순
   const pastShown = showAllPast ? past : past.slice(0, 5);
+
+  // 공유 링크(/activities/?id=…, lib/share.js)로 들어오면 그 활동으로
+  if (params.get('id')) return <Navigate to={`/activities/${params.get('id')}`} replace />;
 
   return (
     <>

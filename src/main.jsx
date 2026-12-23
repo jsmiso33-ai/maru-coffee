@@ -40,6 +40,8 @@ const Cafes = page(() => import('./pages/Cafes.jsx'));
 const CafeDetail = page(() => import('./pages/CafeDetail.jsx'));
 const CafeForm = page(() => import('./pages/CafeForm.jsx'));
 const CafeReviewForm = page(() => import('./pages/CafeReviewForm.jsx'));
+const Tours = page(() => import('./pages/Tours.jsx'));
+const TourForm = page(() => import('./pages/TourForm.jsx'));
 const Profile = page(() => import('./pages/Profile.jsx'));
 const Auctions = page(() => import('./pages/Auctions.jsx'));
 const AuctionRoom = page(() => import('./pages/AuctionRoom.jsx'));
@@ -74,6 +76,9 @@ createRoot(document.getElementById('root')).render(
             <Route path="notes/:id/edit" element={<NoteForm />} />
             <Route path="cafes" element={<Cafes />} />
             <Route path="cafes/new" element={<CafeForm />} />
+            <Route path="cafes/tours" element={<Tours />} />
+            <Route path="cafes/tours/new" element={<TourForm />} />
+            <Route path="cafes/tours/:id/edit" element={<TourForm />} />
             <Route path="cafes/:id" element={<CafeDetail />} />
             <Route path="cafes/:id/edit" element={<CafeForm />} />
             <Route path="cafes/:id/review" element={<CafeReviewForm />} />

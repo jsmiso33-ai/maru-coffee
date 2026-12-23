@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { supabase } from './supabase.js';
+import { isKakaoTalk, openInDefaultBrowser } from './pwa.js';
 
 const AuthContext = createContext(null);
 
@@ -43,6 +44,7 @@ export function AuthProvider({ children }) {
 
   const signIn = useCallback(() => {
     if (!supabase) return;
+    if (isKakaoTalk()) return openInDefaultBrowser();
     supabase.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo: window.location.href.split('#')[0], queryParams: { prompt: 'select_account' } },

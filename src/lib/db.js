@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from './supabase.js';
 import { SAMPLE_NOTES } from '../data/sampleNotes.js';
+import { shapeTour } from './tours.js';
 
 // 작성자·작성일 컬럼은 DB 트리거가 채우므로 클라이언트는 아래 필드만 보낸다.
 const NOTE_FIELDS = [
@@ -199,6 +200,39 @@ export async function setWish(cafeId, on) {
     const { data: { user } } = await supabase.auth.getUser();
     unwrap(await supabase.from('cafe_wishes').delete().eq('cafe_id', cafeId).eq('user_id', user.id));
   }
+}
+
+// ───── 카페 투어 ─────
+// cafe_tours = 후보 날짜·확정한 날, cafe_tour_stops = 들를 카페, cafe_tour_votes = 부원별 갈 수 있는 날 (로그인한 사람만 읽힌다)
+const TOUR_SELECT = '*, stops:cafe_tour_stops(sort, cafe:cafes(id, name, region, address, lat, lng, wishes:cafe_wishes(user_id, author_name))), votes:cafe_tour_votes(user_id, author_name, author_avatar, picks, created_at)';
+
+export async function listTours() {
+  if (!supabase) return [];
+  const rows = unwrap(await supabase.from('cafe_tours').select(TOUR_SELECT).order('created_at', { ascending: false }).limit(200));
+  return rows.map(shapeTour);
+}
+
+export async function getTour(id) {
+  if (!supabase) return null;
+  const row = unwrap(await supabase.from('cafe_tours').select(TOUR_SELECT).eq('id', id).maybeSingle());
+  return row ? shapeTour(row) : null;
+}
+
+export async function saveTour({ cafeIds, slots, memo }, id) {
+  return unwrap(await supabase.rpc('save_cafe_tour', { p_id: id ?? null, p_cafe_ids: cafeIds, p_slots: slots, p_memo: memo }));
+}
+
+// slot이 null이면 확정을 풀고 다시 날짜를 고른다
+export async function confirmTour(id, slot) {
+  unwrap(await supabase.from('cafe_tours').update({ confirmed_slot: slot }).eq('id', id).select('id').single());
+}
+
+export async function deleteTour(id) {
+  unwrap(await supabase.from('cafe_tours').delete().eq('id', id));
+}
+
+export async function saveTourPicks(tourId, picks) {
+  unwrap(await supabase.from('cafe_tour_votes').upsert({ tour_id: tourId, picks }, { onConflict: 'tour_id,user_id' }));
 }
 
 // ───── 부원 레시피 ─────

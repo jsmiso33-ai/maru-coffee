@@ -9,6 +9,7 @@ import { Avatar, Button, Card, Notice, Spinner, Stars, cx } from '../components/
 import { PhotoStrip } from '../components/Photos.jsx';
 import { NotFound } from './NotFound.jsx';
 import NaverMapButton from '../components/NaverMapButton.jsx';
+import { CafeTourLink } from '../components/TourBits.jsx';
 import { formatDate } from '../lib/format.js';
 
 const CafeMap = lazy(() => import('../components/CafeMap.jsx'));
@@ -123,6 +124,7 @@ function CafeView({ cafe, reload }) {
             <p className="min-w-0 flex-1 text-sm text-muted">
               {cafe.wishCount ? `${cafe.wishes.map((w) => w.author_name).slice(0, 4).join(', ')}${cafe.wishCount > 4 ? ` 외 ${cafe.wishCount - 4}명` : ''}` : '카페 투어 후보로 찜해 두세요.'}
             </p>
+            <CafeTourLink cafeId={cafe.id} />
           </div>
 
           {actionError && <p className="mt-2 text-sm text-accent">{actionError}</p>}

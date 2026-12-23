@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useHref } from 'react-router';
 import { Download, Link2, X } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
+import { shareUrl } from '../lib/share.js';
 import { Button } from './ui.jsx';
 
 export default function ActivityQrDialog({ activity, onClose }) {
@@ -10,6 +11,7 @@ export default function ActivityQrDialog({ activity, onClose }) {
   const [copyStatus, setCopyStatus] = useState('idle');
   const href = useHref(`/activities/${activity.id}`);
   const url = new URL(href, window.location.origin).href;
+  const shareLink = shareUrl('activities', activity.id); // 카카오톡 미리보기가 뜨는 주소
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -31,7 +33,7 @@ export default function ActivityQrDialog({ activity, onClose }) {
 
   async function copyLink() {
     try {
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(shareLink);
       setCopyStatus('copied');
     } catch {
       setCopyStatus('manual');
@@ -59,7 +61,7 @@ export default function ActivityQrDialog({ activity, onClose }) {
         {copyStatus === 'manual' && '아래 주소를 길게 눌러 복사해 주세요.'}
       </p>
       {copyStatus === 'manual' && (
-        <input aria-label="활동 주소" readOnly value={url} onFocus={(event) => event.target.select()}
+        <input aria-label="활동 주소" readOnly value={shareLink} onFocus={(event) => event.target.select()}
           className="mt-1 w-full rounded-lg border border-line p-2 text-base" />
       )}
     </dialog>
